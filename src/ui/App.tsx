@@ -44,7 +44,7 @@ export function App() {
       <main class="wrap"><Screen path={path} /></main>
       <footer class="foot">
         <div class="wrap">
-          <p>Trial version, made by a member. It isn’t an official TR Register service yet. Records are saved on this device only and aren’t shared with other members yet.</p>
+          <p>Trial version, made by a member with guidance from Chris M. This is not an official service. Records are saved on this device only and are not shared with members or public.</p>
         </div>
       </footer>
     </>
