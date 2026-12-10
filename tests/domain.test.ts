@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkDigit, identifyOther, readCommission, tidyEngine } from '../src/domain/commission';
+import { readNearMiss } from '../src/domain/nearMiss';
 import { readRegistration } from '../src/domain/registration';
 import { readPaint, readTrim } from '../src/domain/paint';
 import { SERIES } from '../src/domain/series';
@@ -62,6 +63,23 @@ describe('VINs', () => {
     expect(best('SATPV4581BA407609')?.notes.join()).toMatch(/check digit/);
     expect(best('5ATPV458XBA4O76O9')?.canonical).toBe('SATPV458XBA407609');
   });
+});
+
+describe('VIN near misses', () => {
+  const picks = (s: string) => readNearMiss(s)?.suggestions.map((d) => d.canonical);
+  it('explains a misplaced and missing character, likeliest reading first', () => {
+    expect(readNearMiss('TPAZDV8204667')?.problem).toMatch(/13 characters and should have 14/);
+    expect(picks('TPAZDV8204667')).toEqual(['TPZDV8AT204667', 'TPADV8AT204667']);
+  });
+  it('handles a dropped, doubled or wrong character', () => {
+    expect(picks('TPZDV8A204667')?.[0]).toBe('TPZDV8AT204667');
+    expect(picks('TPZZDV8AT204667')?.[0]).toBe('TPZDV8AT204667');
+    expect(picks('TPZXV8AT204667')).toContain('TPZDV8AT204667');
+    expect(picks('SATPV48XBA407609')?.[0]).toBe('SATPV458XBA407609');
+  });
+  it('does not invent a serial number', () => expect(picks('TPZDV8AT20466')).toEqual([]));
+  it.each(['TPZDV8AT204667', 'SATPV458XBA407609', 'CP2727 O', 'hello there you', 'TPZDV8'])('leaves %s alone', (s) =>
+    expect(readNearMiss(s)).toBeNull());
 });
 
 describe('other numbers', () => {

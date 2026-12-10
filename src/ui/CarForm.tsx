@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { identifyOther, readCommission, tidyEngine } from '../domain/commission';
+import { readNearMiss } from '../domain/nearMiss';
 import { readPaint, readTrim } from '../domain/paint';
 import { readRegistration } from '../domain/registration';
 import { findDuplicate } from '../store/register';
 import type { Car, CarDetails } from '../store/types';
 import { newId } from '../id';
 import { errorText, go, store } from './context';
+import { NearMissNote } from './NearMissNote';
 import { Plate } from './Plate';
 
 type Field = keyof Omit<CarDetails, 'commissionTyped'>;
@@ -32,6 +34,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
 
   const reading = readCommission(v.commission);
   const other = identifyOther(v.commission);
+  const miss = readNearMiss(v.commission);
   const paint = readPaint(v.paintCode);
   const trim = readTrim(v.trimCode);
   const reg = readRegistration(v.registration);
@@ -91,9 +94,10 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         {reading.alternatives.map((a) => (
           <p class="note" key={a.canonical}>Could it be <button type="button" class="link" onClick={() => set('commission', a.canonical)}>{a.canonical}</button>, a {a.model}? Check the last character on the plate.</p>
         ))}
+        {miss && <NearMissNote miss={miss} onPick={(vin) => set('commission', vin)} />}
         {other && <p class="note">{other}</p>}
         {reading.best && <Plate decoded={reading.best} />}
-        {!reading.best && !other && v.commission.trim().length > 4 && <p class="note">We can’t decode that number. You can still save it for a registrar to check.</p>}
+        {!reading.best && !other && !miss && v.commission.trim().length > 4 && <p class="note">We can’t decode that number. You can still save it for a registrar to check.</p>}
       </div>
 
       <div class="pair">

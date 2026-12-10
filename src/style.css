@@ -113,3 +113,5 @@ figcaption { display: flex; gap: 1rem; align-items: baseline; font-size: .9rem; 
   .plate { padding: 1.6rem 1.35rem; }
   .plate dl { grid-template-columns: 1fr 1fr; }
 }
+.note > :last-child { margin-bottom: 0; }
+.note ul { margin: 0; padding-left: 1.2rem; }

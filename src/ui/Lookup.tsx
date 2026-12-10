@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { identifyOther, readCommission } from '../domain/commission';
+import { readNearMiss } from '../domain/nearMiss';
 import { readRegistration } from '../domain/registration';
 import { search } from '../store/register';
 import type { Car } from '../store/types';
 import { errorText, store } from './context';
 import { CarList } from './CarList';
+import { NearMissNote } from './NearMissNote';
 import { Plate } from './Plate';
 
 export function Lookup({ initial }: { initial: string }) {
@@ -20,8 +22,8 @@ export function Lookup({ initial }: { initial: string }) {
     history.replaceState(null, '', q.trim() ? `#/?q=${encodeURIComponent(q)}` : '#/');
   };
 
-  const { reading, other, reg } = useMemo(() => ({
-    reading: readCommission(query), other: identifyOther(query), reg: readRegistration(query),
+  const { reading, other, reg, miss } = useMemo(() => ({
+    reading: readCommission(query), other: identifyOther(query), reg: readRegistration(query), miss: readNearMiss(query),
   }), [query]);
   const matches = useMemo(() => (cars ? search(cars, query) : []), [cars, query]);
 
@@ -53,6 +55,7 @@ export function Lookup({ initial }: { initial: string }) {
             ))}
           </>
         )}
+        {miss && <NearMissNote miss={miss} onPick={update} />}
         {asked && other && <p class="note">{other}</p>}
         {asked && !best && reg.suggestion && (
           <p class="note">If that’s a numberplate, did you mean <button class="link" onClick={() => update(reg.suggestion!)}>{reg.suggestion}</button>?</p>
@@ -62,7 +65,7 @@ export function Lookup({ initial }: { initial: string }) {
             <h2>On the register</h2>
             {matches.length > 0 ? <CarList cars={matches} /> : <p>No car with that number yet.</p>}
             {matches.length === 0 && (best || isReg || other === null) && (
-              <a class="button" href={best ? `#/add?n=${enc(best.canonical)}` : isReg ? `#/add?r=${enc(query.trim().toUpperCase())}` : '#/add'}>
+              <a class="button" href={best ? `#/add?n=${enc(best.canonical)}` : isReg ? `#/add?r=${enc(query.trim().toUpperCase())}` : miss ? `#/add?n=${enc(query.trim().toUpperCase())}` : '#/add'}>
                 {best ? `Add ${best.canonical}` : 'Add this car'}
               </a>
             )}
