@@ -4,6 +4,8 @@ import { CarPage } from './CarPage';
 import { CarForm } from './CarForm';
 import { Registrar } from './Registrar';
 
+const LOGO = 'https://www.tr-register.co.uk/images/logo_large.png';
+
 const here = () => location.hash.replace(/^#/, '') || '/';
 
 function Screen({ path }: { path: string }) {
@@ -18,6 +20,7 @@ function Screen({ path }: { path: string }) {
 
 export function App() {
   const [path, setPath] = useState(here);
+  const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => {
     const on = () => { setPath(here()); window.scrollTo(0, 0); };
     addEventListener('hashchange', on);
@@ -27,17 +30,22 @@ export function App() {
     <>
       <header class="top">
         <div class="wrap">
-          <a class="brand" href="#/">TR Car Register</a>
+          <a class="brand" href="#/">
+            {logoFailed ? 'TR Car Register' : <img src={LOGO} width={713} height={137} alt="TR Register Car Club" onError={() => setLogoFailed(true)} />}
+          </a>
           <nav>
+            <a href="#/">Find a car</a>
             <a href="#/add">Add a car</a>
             <a href="#/registrar">Registrars</a>
           </nav>
         </div>
       </header>
+      <div class="shade" />
       <main class="wrap"><Screen path={path} /></main>
-      <footer class="wrap">
-        Trial version. Records are saved on this device only and aren’t shared with other members yet.
-        A member project, not an official TR Register service.
+      <footer class="foot">
+        <div class="wrap">
+          <p>Trial version, made by a member. It isn’t an official TR Register service yet. Records are saved on this device only and aren’t shared with other members yet.</p>
+        </div>
       </footer>
     </>
   );
