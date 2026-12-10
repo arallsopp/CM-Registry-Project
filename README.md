@@ -1,0 +1,48 @@
+# TR Car Register
+
+A PWA for decoding, finding and recording Triumph TR cars (TR2 to TR8).
+Live at <https://arallsopp.github.io/tr-car-register/>. A member project, not an official TR Register service.
+
+## Run it
+
+```sh
+npm install
+npm run dev     # then open the address it prints
+npm test
+npm run build
+```
+
+Pushing to `main` tests, builds and deploys to GitHub Pages.
+
+## How it's arranged
+
+| Path | What it does |
+| --- | --- |
+| `src/domain/series.ts` | Commission-number ranges and their sources. **Registrars' corrections go here.** |
+| `src/domain/commission.ts` | Reads commission numbers and VINs, and fixes lookalikes (O/0, L/I/1, S/5, B/8, Z/2, G/6) |
+| `src/domain/paint.ts` | Paint and trim codes |
+| `src/domain/registration.ts` | UK numberplate formats. Suggests corrections, never applies them |
+| `src/store/` | Storage, search and register files |
+| `src/ui/` | Screens (Preact) |
+
+## Storage
+
+Records and photos are in the browser's IndexedDB, so **each device has its own register**. A registrar can
+move records between devices with a register file. There is no sign-in, so claims and the registrar page are
+not protected. That needs a server.
+
+The screens only use the `RegisterStore` interface in `src/store/types.ts`. To go online, write another
+implementation and change the one line in `src/ui/context.ts`. Sign-in and access rules have to be enforced
+by that backend. GitHub Pages can still host the app.
+
+Never commit real register files here: this repository is public and they contain members' contact details.
+
+## Known gaps in the decoding data
+
+- The numeric paint table (TR4 to TR6) and trim table are incomplete. Unlisted paint codes show their colour family.
+- Sources disagree on where the TR6 CF series changes model year, and on the last TR3A.
+- Colour swatches show the colour family, not the exact shade.
+
+Sources: [Triumph Wedge Owners Association](https://triumphwedgeowners.org/vin-numbers-decoded/),
+[Rimmer Bros](https://rimmerbros.com/c/Triumph-TR6-Vehicle-Information), [Moss Motors](https://mossmotors.com/tr6-vin),
+[Vintage Triumph Register](https://vintagetriumphregister.org/), [Classic Car Hub](https://classiccarhub.co.uk/triumph-paint-colour-codes/).

@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'preact/hooks';
+import { identifyOther, readCommission, tidyEngine } from '../domain/commission';
+import { readPaint, readTrim } from '../domain/paint';
+import { readRegistration } from '../domain/registration';
+import { findDuplicate } from '../store/register';
+import type { Car, CarDetails } from '../store/types';
+import { errorText, go, store } from './context';
+import { Plate } from './Plate';
+
+type Field = keyof Omit<CarDetails, 'commissionTyped'>;
+type Values = Record<Field, string>;
+
+export function CarForm({ id, commission = '', registration = '' }: { id?: string; commission?: string; registration?: string }) {
+  const [existing, setExisting] = useState<Car | null>(null);
+  const [loading, setLoading] = useState(!!id);
+  const [v, setV] = useState<Values>({ commission, registration, engine: '', chassis: '', paintCode: '', trimCode: '', colour: '', notes: '' });
+  const [error, setError] = useState('');
+  const [duplicate, setDuplicate] = useState<Car | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    store.car(id).then((car) => {
+      setExisting(car);
+      if (car) {
+        const { commission, registration, engine, chassis, paintCode, trimCode, colour, notes } = car;
+        setV({ commission, registration, engine, chassis, paintCode, trimCode, colour, notes });
+      }
+    }).catch((e) => setError(errorText(e))).finally(() => setLoading(false));
+  }, [id]);
+
+  const reading = readCommission(v.commission);
+  const other = identifyOther(v.commission);
+  const paint = readPaint(v.paintCode);
+  const trim = readTrim(v.trimCode);
+  const reg = readRegistration(v.registration);
+  const set = (f: Field, value: string) => { setV((old) => ({ ...old, [f]: value })); setDuplicate(null); };
+
+  const input = (f: Field, label: string, hint?: string, extra: object = {}) => (
+    <div class="field">
+      <label for={f}>{label}</label>
+      <input id={f} value={v[f]} onInput={(e) => set(f, e.currentTarget.value)} autocomplete="off" spellcheck={false}
+        aria-describedby={hint ? `${f}-hint` : undefined} {...extra} />
+      {hint && <p class="hint" id={`${f}-hint`}>{hint}</p>}
+    </div>
+  );
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (saving) return;
+    setError('');
+    if (!v.commission.trim()) { setError('Enter the commission number or VIN. It’s how the register tells cars apart.'); document.getElementById('commission')?.focus(); return; }
+    setSaving(true);
+    try {
+      const dup = findDuplicate(await store.cars(), v.commission, id);
+      if (dup) { setDuplicate(dup); return; }
+      const now = new Date().toISOString();
+      const trimmed = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])) as Values;
+      const changedNumber = trimmed.commission !== existing?.commission;
+      const car: Car = {
+        ...trimmed,
+        commission: reading.best?.canonical ?? trimmed.commission.toUpperCase(),
+        commissionTyped: existing && !changedNumber ? existing.commissionTyped : trimmed.commission,
+        registration: trimmed.registration.toUpperCase(),
+        engine: tidyEngine(trimmed.engine),
+        chassis: trimmed.chassis.toUpperCase(),
+        paintCode: trimmed.paintCode.toUpperCase(),
+        trimCode: trimmed.trimCode.toUpperCase(),
+        id: existing?.id ?? crypto.randomUUID(),
+        claim: existing?.claim ?? null,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      await store.saveCar(car);
+      // Ask the browser not to clear the register when the device runs low on space.
+      navigator.storage?.persist?.().catch(() => {});
+      go(`/car/${car.id}`);
+    } catch (err) { setError(errorText(err)); } finally { setSaving(false); }
+  };
+
+  if (loading) return null;
+  if (id && !existing) return <p>{error || 'That car isn’t on this device.'} <a href="#/">Back to search</a></p>;
+
+  return (
+    <form class="form" onSubmit={save} noValidate>
+      <h1>{id ? 'Edit car' : 'Add a car'}</h1>
+      {input('commission', 'Commission number or VIN', 'From the plate under the bonnet, or on the door post of later cars.', { autocapitalize: 'characters', class: 'stamp', required: true })}
+      <div aria-live="polite">
+        {reading.best && reading.corrected && <p class="note">Read as <b>{reading.best.canonical}</b>.</p>}
+        {reading.alternatives.map((a) => (
+          <p class="note" key={a.canonical}>Could it be <button type="button" class="link" onClick={() => set('commission', a.canonical)}>{a.canonical}</button>, a {a.model}? Check the last character on the plate.</p>
+        ))}
+        {other && <p class="note">{other}</p>}
+        {reading.best && <Plate decoded={reading.best} />}
+        {!reading.best && !other && v.commission.trim().length > 4 && <p class="note">We can’t decode that number. You can still save it for a registrar to check.</p>}
+      </div>
+
+      <div class="pair">
+        {input('registration', 'Numberplate', reg.issued ? `First registered ${reg.issued}, if it’s the original plate.` : undefined, { autocapitalize: 'characters' })}
+        {input('engine', 'Engine number', undefined, { autocapitalize: 'characters' })}
+      </div>
+      {reg.suggestion && <p class="note">Did you mean <button type="button" class="link" onClick={() => set('registration', reg.suggestion!)}>{reg.suggestion}</button>?</p>}
+      <div class="pair">
+        {input('chassis', 'Chassis number', 'If stamped separately from the plate.', { autocapitalize: 'characters' })}
+        {input('colour', 'Colour now')}
+      </div>
+      <div class="pair">
+        {input('paintCode', 'Paint code', paint ? `Originally ${paint.certain ? paint.name : paint.name.toLowerCase()}. ${paint.note ?? ''}` : v.paintCode.trim() ? 'We don’t know that code. It will be saved as typed.' : 'From the plate, such as 32 or CAB.', { autocapitalize: 'characters' })}
+        {input('trimCode', 'Trim code', trim ? `Originally ${trim.toLowerCase()}.` : v.trimCode.trim() ? 'We don’t know that code. It will be saved as typed.' : 'From the plate, such as 11 or PAA.', { autocapitalize: 'characters' })}
+      </div>
+      <div class="field">
+        <label for="notes">Notes</label>
+        <textarea id="notes" rows={4} value={v.notes} onInput={(e) => set('notes', e.currentTarget.value)} />
+      </div>
+
+      <div role="alert">
+        {error && <p class="error">{error}</p>}
+        {duplicate && <p class="error">{duplicate.commission} is already on the register. <a href={`#/car/${duplicate.id}`}>Open its record</a></p>}
+      </div>
+      <div class="actions">
+        <button class="button" disabled={saving}>{id ? 'Save changes' : 'Add car'}</button>
+        <a href={id ? `#/car/${id}` : '#/'}>Cancel</a>
+      </div>
+    </form>
+  );
+}
