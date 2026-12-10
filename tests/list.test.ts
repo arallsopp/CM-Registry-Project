@@ -63,6 +63,12 @@ describe('checking a list', () => {
     [['TPAZDV8204667', '', ''], ['unreadable']],
     [['SATPV4581BA407609', '', ''], ['mismatch']],
     [['', 'TR6', ''], ['missing']],
+    [['1208', 'Swallow Doretti', '1954'], []],
+    [['12O8', 'Doretti', ''], ['typo']],
+    [['1292', 'Doretti', ''], ['range']],
+    [['1208', '', ''], ['unreadable']],
+    [['TS 69050 LCO', 'Triumph Italia 2000', '1960'], []],
+    [['TS 69050 LCO', 'TR3A', ''], ['mismatch']],
   ])('%j gives %j', (row, want) => expect(kinds(row)).toEqual(want));
   it('uses the recorded model to settle an ambiguous number', () =>
     expect(check(['CP25010', 'TR5', ''])[0].suggestions).toEqual(['CP2501 O']));
@@ -110,6 +116,11 @@ describe('importing a list', () => {
     expect(plan.accepted.length + plan.waiting.length + plan.repeats + plan.noNumber).toBe(20);
     const again = planImport('list.csv', rows, extras, checks, new Map(), [...plan.accepted, ...plan.waiting]);
     expect([again.accepted.length, again.waiting.length]).toEqual([0, 0]);
+  });
+  it('imports a Doretti by its full name', () => {
+    const list = [['Model', 'Chassis'], ['Doretti', '1208']];
+    const plan = planImport('list.csv', list, guessExtras(list, true), checkList(list, { number: 1, model: 0, year: -1 }, true), new Map(), []);
+    expect(plan.accepted).toMatchObject([{ commission: 'DORETTI 1208', commissionTyped: '1208' }]);
   });
   it('accepts a row once its typo is corrected, and keeps what was typed', () => {
     const typo = checks.find((c) => c.typed === 'CTC 64SOO L')!;

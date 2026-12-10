@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDigit, identifyOther, readCommission, tidyEngine } from '../src/domain/commission';
+import { checkDigit, dorettiGuess, identifyOther, readCommission, tidyEngine } from '../src/domain/commission';
 import { readNearMiss } from '../src/domain/nearMiss';
 import { readRegistration } from '../src/domain/registration';
 import { readPaint, readTrim } from '../src/domain/paint';
@@ -40,6 +40,30 @@ describe('commission numbers', () => {
     expect(best('CP9999')?.notes.join()).toMatch(/outside/);
   });
   it('keeps prefix-implied left-hand drive without a suffix', () => expect(fact('CD100', 'Steering')).toBe('Left-hand drive'));
+  it.each([
+    ['TS 69050 LCO', 'TS69050 LCO'], ['TSF/520-LCOO', 'TSF520 LCOO'], ['TSF523LC00', 'TSF523 LCOO'], ['TS64005CO', 'TS64005 CO'],
+    ['T5 7O952 1C0', 'TS70952 LCO'],
+  ])('reads %s as the Italia %s', (typed, want) => expect(best(typed)).toMatchObject({ canonical: want, model: 'Italia', inRange: true }));
+  it('decodes an Italia', () => {
+    expect([fact('TSF520 LCOO', 'Steering'), fact('TSF520 LCOO', 'Overdrive')]).toEqual(['Left-hand drive', 'Fitted at the factory']);
+    expect([fact('TS64005 CO', 'Steering'), fact('TS64005 CO', 'Overdrive')]).toEqual(['Right-hand drive', 'Not recorded on the plate']);
+    expect(best('TS64005 CO')?.warnings.join()).toMatch(/right-hand drive/);
+    expect(best('TS30000 LCO')).toMatchObject({ model: 'Italia', inRange: false });
+    expect(best('TS69050 LCO')?.identity).toBe(best('TS69050 L')?.identity);
+  });
+  it('knows the last TSF cars are Italias, whatever they end in', () => {
+    expect(best('TSF520 L')).toMatchObject({ model: 'Italia', inRange: true });
+    expect(best('TSF520')?.warnings.join()).toMatch(/expect CO/);
+    expect(best('TSF500')?.model).toBe('TR3B');
+  });
+  it('reads a Doretti only when told it is one', () => {
+    expect(best('1208')).toBeNull();
+    expect(dorettiGuess('1208')).toBe('DORETTI 1208');
+    expect([dorettiGuess('2727'), dorettiGuess('12080')]).toEqual([null, null]);
+    expect(best('Swallow Doretti 12O8')).toMatchObject({ canonical: 'DORETTI 1208', model: 'Doretti', inRange: true });
+    for (const n of ['999', '1276', '100-RH', 'SKD-146-X1']) expect(best(`Doretti ${n}`), n).toMatchObject({ model: 'Doretti', inRange: false });
+    expect(best('Doretti 1275')?.inRange).toBe(true);
+  });
   it.each(['', 'hello', '12345', 'CP', 'CPO'])('makes nothing of %j', (s) => expect(best(s)).toBeNull());
   it('has well-formed, non-overlapping ranges', () => {
     for (const s of SERIES) s.ranges.forEach((x, i) => {

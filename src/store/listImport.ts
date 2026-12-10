@@ -24,7 +24,7 @@ export function planImport(name: string, rows: string[][], extras: Extras, check
     const cell = (k: keyof Extras) => (extras[k] < 0 ? '' : (rows[check.index][extras[k]] ?? '').trim());
     if (!check.typed) { plan.noNumber++; continue; }
     const fix = fixes.get(check.index);
-    const number = fix ?? check.typed;
+    const number = fix ?? check.number;
     const commission = readCommission(number).best?.canonical ?? number.toUpperCase();
     const identity = identityOf(commission);
     if (seen.has(identity)) { plan.repeats++; continue; }

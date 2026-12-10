@@ -11,6 +11,7 @@ import { newId } from '../id';
 import { accessTo } from '../store/access';
 import { BlobImage } from './BlobImage';
 import { errorText, go, store } from './context';
+import { DorettiNote } from './DorettiNote';
 import { NearMissNote } from './NearMissNote';
 import { NotAllowed } from './NotAllowed';
 import { Publish } from './Publish';
@@ -132,6 +133,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         {reading.alternatives.map((a) => (
           <p class="note" key={a.canonical}>Could it be <button type="button" class="link" onClick={() => set('commission', a.canonical)}>{a.canonical}</button>, a {a.model}? Check the last character on the plate.</p>
         ))}
+        <DorettiNote typed={v.commission} onPick={(n) => set('commission', n)} />
         {miss && <NearMissNote miss={miss} onPick={(vin) => set('commission', vin)} />}
         {other && <p class="note">{other}</p>}
         {checked && checked.commission !== (reading.best?.canonical ?? v.commission.trim().toUpperCase()) && <p class="note">A registrar has checked {checked.commission}. If you save a different number, it will need checking again.</p>}

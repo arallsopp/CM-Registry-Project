@@ -10,7 +10,7 @@ export function Welcome({ current, onChoose }: { current: Viewer | null; onChoos
   return (
     <>
       <h1>Welcome to the TR car register</h1>
-      <p>Find out what your Triumph TR’s numbers mean, and put it on the register for TR2 to TR8 cars.</p>
+      <p>Find out what your Triumph TR’s numbers mean, and put it on the register. It’s for the TR2 to TR8, Doretti and Italia.</p>
       <p class="note">This is a prototype, so there’s no password. In the finished version, members and registrars would sign in.</p>
 
       <section class="block">

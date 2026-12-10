@@ -1,12 +1,12 @@
 import { compact, DIGITS, resolve, resolveAll } from './confusables';
-import { SERIES, VIN_BLOCKS, type Range, type Series } from './series';
+import { DORETTI, ITALIA, SERIES, VIN_BLOCKS, type Range, type Series } from './series';
 
 export interface Decoded {
   /** As it should read on the plate, e.g. "CP2727 O". */
   canonical: string;
   /** Prefix and serial without the option suffix. Two records sharing this are the same car. */
   identity: string;
-  kind: 'classic' | 'wedge' | 'vin';
+  kind: 'classic' | 'wedge' | 'vin' | 'doretti';
   model: string;
   facts: { label: string; value: string }[];
   notes: string[];
@@ -35,7 +35,7 @@ const WEDGE_SUFFIXES = (() => {
 })();
 
 export function readCommission(input: string): Reading {
-  const typed = compact(input);
+  const typed = compact(input).replace(/^SWALLOW(?=DORETTI)/, '');
   const found = new Map<string, Decoded>();
   const add = (d: Decoded | null) => {
     if (!d || d.cost > 4) return;
@@ -44,6 +44,8 @@ export function readCommission(input: string): Reading {
   };
   add(readVin17(typed));
   add(readVin14(typed));
+  add(readDoretti(typed));
+  for (const d of readItalia(typed)) add(d);
   if (found.size === 0) for (const s of SERIES) for (const d of readSeries(input, typed, s)) add(d);
 
   const ranked = [...found.values()].sort((a, b) => rank(a) - rank(b));
@@ -94,11 +96,12 @@ function readSeries(input: string, typed: string, s: Series): Decoded[] {
   }
   const odd = /\d([A-Z]{1,2})$/.exec(rest)?.[1];
   // A trailing E belongs to an engine number, not a commission number.
-  if (odd && !odd.endsWith('E') && !suffixes.includes(odd)) attempt(odd, 3, true);
+  if (odd && !odd.endsWith('E') && odd !== 'CO' && !suffixes.includes(odd)) attempt(odd, 3, true);
   return out;
 }
 
 function decodeSeries(s: Series, serial: number, suffix: string, cost: number, unknownSuffix: boolean): Decoded {
+  if (s.prefix === 'TSF' && !unknownSuffix && isItalia('TSF', serial)) return decodeItalia('TSF', serial, suffix, cost);
   const range: Range | undefined = s.ranges.find((x) => serial >= x.from && serial <= x.to);
   const models = [...new Set(s.ranges.map((x) => x.model))];
   const model = range?.model ?? models.join(' or ');
@@ -137,6 +140,63 @@ function decodeSeries(s: Series, serial: number, suffix: string, cost: number, u
 
   const identity = `${s.prefix}${serial}`;
   return { canonical: suffix ? `${identity} ${suffix}` : identity, identity, kind: s.kind, model, facts, notes, warnings, inRange: !!range, cost };
+}
+
+/* ---- Italias, built by Vignale on TR3 chassis ---- */
+
+const isItalia = (prefix: string, serial: number) => ITALIA.some((x) => x.prefix === prefix && serial >= x.from && serial <= x.to);
+
+function readItalia(typed: string): Decoded[] {
+  return ITALIA.flatMap(({ prefix, digits }) => ['CO', 'COO', 'LCO', 'LCOO'].flatMap((ending) => {
+    const m = resolveAll(typed, [...prefix, ...Array<string>(digits).fill(DIGITS), ...ending]);
+    return m ? [decodeItalia(prefix, Number(m.text.slice(prefix.length, prefix.length + digits)), ending, m.cost)] : [];
+  }));
+}
+
+/** `ending` is usually CO or COO, with an L before it for left-hand drive. The last batch can be recognised without. */
+function decodeItalia(prefix: string, serial: number, ending: string, cost: number): Decoded {
+  const inRange = isItalia(prefix, serial);
+  const identity = `${prefix}${serial}`;
+  const lhd = ending.startsWith('L');
+  const chassisOnly = ending.includes('C');
+  const overdrive = chassisOnly ? ending.endsWith('OO') : ending.includes('O');
+  const built = ITALIA.find((x) => x.prefix === prefix)!.built
+    || SERIES.find((s) => s.prefix === prefix)!.ranges.find((x) => serial >= x.from && serial <= x.to)?.built;
+  const warnings: string[] = [];
+  if (!inRange) warnings.push(`${identity} is outside the range of Italias we know of. Check the plate, or ask a registrar.`);
+  if (!chassisOnly) warnings.push('This is one of the last TR3B chassis, which became Italias, so we’d expect CO or COO at the end. Check the plate.');
+  else if (!lhd) warnings.push('Only about six Italias are thought to be right-hand drive. Check whether there’s an L before the CO.');
+  const facts = [
+    ['Model', 'Italia'], ['Chassis built', built], ['Factory', 'Chassis in Coventry, body by Vignale in Turin'], ['Body', 'Coupé'],
+    ['Engine', '1991 cc 4-cylinder, twin carburettors'], ['Steering', lhd ? 'Left-hand drive' : 'Right-hand drive'],
+    ['Overdrive', overdrive ? 'Fitted at the factory' : 'Not recorded on the plate'],
+  ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : []));
+  const notes = ['An Italia also has a Vignale body number. Add it to the car’s notes.', ...warnings];
+  return { canonical: ending ? `${identity} ${ending}` : identity, identity, kind: 'classic', model: 'Italia', facts, notes, warnings, inRange, cost };
+}
+
+/* ---- Swallow Dorettis ---- */
+
+/** Their numbers are only digits, so someone has to say it's a Doretti: we read it as "DORETTI 1208". */
+function readDoretti(typed: string): Decoded | null {
+  const m = /^DORETTI([A-Z0-9]{2,12})$/.exec(typed);
+  if (!m) return null;
+  const four = resolveAll(m[1], Array<string>(4).fill(DIGITS));
+  const number = four?.text ?? m[1];
+  const inRange = !!four && Number(number) >= DORETTI.from && Number(number) <= DORETTI.to;
+  const warnings = inRange ? [] : [`${number} is outside the usual range of Doretti numbers, ${DORETTI.from} to ${DORETTI.to}. It may be a prototype or a later car, so ask a registrar.`];
+  const facts = [
+    ['Model', 'Doretti'], ['Built', '1954–1955'], ['Factory', 'Walsall, by Swallow Coachbuilding'],
+    ['Engine', '1991 cc 4-cylinder, twin carburettors'],
+  ].map(([label, value]) => ({ label, value }));
+  const notes = ['The number doesn’t say which side the steering wheel is on.', ...warnings];
+  return { canonical: `DORETTI ${number}`, identity: `DORETTI${number}`, kind: 'doretti', model: 'Doretti', facts, notes, warnings, inRange, cost: four?.cost ?? 0 };
+}
+
+/** What to read a number as if it turns out to be a Doretti's, or null if it doesn't look like one. */
+export function dorettiGuess(input: string): string | null {
+  const t = compact(input);
+  return /^1[0-2]\d\d$/.test(t) || /^(SKD|SAC)\d{3}X\d$/.test(t) || t === '100RH' ? `DORETTI ${t}` : null;
 }
 
 /* ---- VINs, 1979–81 ---- */

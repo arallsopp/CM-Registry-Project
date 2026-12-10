@@ -1,7 +1,8 @@
 /** The decoder run backwards: from what someone knows about a car to what its number should look like. */
 import { checkDigit, identifyOther, readCommission } from './commission';
+import { compact } from './confusables';
 import { readNearMiss } from './nearMiss';
-import { SERIES, VIN_BLOCKS } from './series';
+import { DORETTI, ITALIA, SERIES, VIN_BLOCKS } from './series';
 
 export const FACETS = {
   year: 'Model year', axle: 'Rear suspension', engine: 'Engine', fuel: 'Fuel system', body: 'Body',
@@ -10,7 +11,7 @@ export const FACETS = {
 export type Facet = keyof typeof FACETS;
 export type Choices = Partial<Record<Facet, string>>;
 
-export const MODELS = ['TR2', 'TR3', 'TR3A', 'TR3B', 'TR4', 'TR4A', 'TR5', 'TR250', 'TR6', 'TR7', 'TR7 Sprint', 'TR8'];
+export const MODELS = ['TR2', 'TR3', 'TR3A', 'TR3B', 'TR4', 'TR4A', 'TR5', 'TR250', 'TR6', 'TR7', 'TR7 Sprint', 'TR8', 'Doretti', 'Italia'];
 
 /** One kind of number a car could carry, and what it would say about the car. */
 interface Variant {
@@ -76,6 +77,14 @@ function buildVariants(): Map<string, Variant[]> {
     }
   }
 
+  for (const { prefix, from, to } of ITALIA) for (const left of ['L', '']) for (const od of ['', 'O']) {
+    all.get('Italia')!.push({
+      form: 'classic', prefix, from, to, suffix: `${left}CO${od}`,
+      facets: { steering: [left ? LHD : RHD], overdrive: [od ? 'Fitted at the factory' : 'Not fitted at the factory'] },
+    });
+  }
+  all.get('Doretti')!.push({ form: 'classic', prefix: 'DORETTI', ...DORETTI, suffix: '', facets: {} });
+
   const markets: [string, string][] = [['A', UK], ['K', AUS], ['V', US], ['Z', CAL], ['L', CAN]];
   const gears: [string, string, string][] = [['3', RHD, AUTO], ['4', LHD, AUTO], ['7', RHD, FIVE_SPEED], ['8', LHD, FIVE_SPEED]];
   for (const b of VIN_BLOCKS) for (const [mk, market] of markets) for (const body of ['Coupé', 'Convertible']) {
@@ -128,6 +137,7 @@ const SUFFIXES: Record<string, string> = {
 
 const list = (xs: string[], word: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${word} ${xs.at(-1)}`);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+export const an = (model: string) => `${model === 'Italia' ? 'an' : 'a'} ${model}`;
 const uniq = <T>(xs: T[]) => [...new Set(xs)];
 
 export function expected(model: string, choices: Choices): { patterns: Pattern[]; notes: string[] } {
@@ -155,6 +165,13 @@ function spans(vs: Variant[]): string {
 
 function numberPattern(vs: Variant[], model: string): Pattern {
   const { prefix, form } = vs[0];
+  if (model === 'Doretti') {
+    return {
+      label: 'Chassis no.', gist: 'Swallow Doretti', plate: '••••',
+      parts: [{ text: 'Number', meaning: `4 digits, probably from ${spans(vs)}. A few prototypes and later cars are different` }],
+    };
+  }
+  if (model === 'Italia') return italiaPattern(vs);
   const lens = vs.flatMap((v) => [String(v.from).length, String(v.to).length]);
   const [low, high] = [Math.min(...lens), Math.max(...lens)];
   const ends = uniq(vs.map((v) => v.suffix));
@@ -169,6 +186,21 @@ function numberPattern(vs: Variant[], model: string): Pattern {
   for (const l of letters) parts.push({ text: `${l} at the end`, meaning: cap(`${ends.every((e) => e.includes(l)) ? '' : 'Only if it has '}${SUFFIXES[l]}`.replace(/^Only if it has left-hand drive/, 'Only if it is left-hand drive')) });
   if (form === 'wedge') parts.push({ text: 'Other letters', meaning: `The letters can be in any order, and there may be a C (exhaust control)${vs[0].suffix.includes('U') ? ' or M (Canada)' : ''}` });
   return { label: 'Commission no.', gist: cap(meaning), plate: `${prefix} ${'•'.repeat(high)}${must ? ` ${must}` : ''}`, parts };
+}
+
+function italiaPattern(vs: Variant[]): Pattern {
+  const { prefix, from, to } = vs[0];
+  const ends = uniq(vs.map((v) => v.suffix));
+  const dots = '•'.repeat(String(from).length);
+  const late = prefix === 'TSF';
+  const parts: Part[] = [
+    { text: prefix, meaning: late ? 'TR3B chassis' : 'TR3A chassis' },
+    { text: 'Number', meaning: late ? `3 digits, from ${from} to ${to}` : `5 digits, from ${from} up` },
+  ];
+  if (ends.some((e) => e.startsWith('L'))) parts.push({ text: 'L', meaning: `${ends.every((e) => e.startsWith('L')) ? 'Left' : 'Only if it is left'}-hand drive, as nearly all were` });
+  if (ends.some((e) => !e.endsWith('OO'))) parts.push({ text: 'CO at the end', meaning: 'Chassis only' });
+  if (ends.some((e) => e.endsWith('OO'))) parts.push({ text: 'COO at the end', meaning: 'Chassis only, with factory overdrive' });
+  return { label: 'Commission no.', gist: late ? 'Italia from the last batch' : 'Italia', plate: `${prefix} ${dots}${ends.length === 1 ? ` ${ends[0]}` : ''}`, parts };
 }
 
 const POS14: [string, Record<string, string>][] = [
@@ -204,16 +236,20 @@ export function about(model: string): { places: string[]; notThis: string[] } {
   // From Chris M, with online sources as the second place to try:
   // Moss, Rimmer and the Vintage Triumph Register (left door post, TR6); Triumph Wedge Owners (rear edge of a door).
   // Nobody has confirmed the TR3B, so it borrows from the TR3A.
+  // The Doretti and Italia are from photos of two cars each, listed in IDEAS.md.
   const bulkhead = 'The right-hand side of the bulkhead, next to the master cylinder on right-hand drive cars';
   const places = wedge ? ['The left front suspension turret. It’s a small plate', 'The rear edge of one of the doors']
     : model === 'TR6' ? ['Before November 1972: the left front wheel arch, under the bonnet', 'From November 1972: the right-hand door post, or the left on US cars. It’s a larger plate']
     : six ? ['The left front wheel arch, under the bonnet']
     : model.startsWith('TR4') ? ['The flat part of the bulkhead on the left, by the washer bottle. It’s a small plate']
     : model === 'TR2' || model === 'TR3' ? [`${bulkhead}. It’s a large square plate`]
+    : model === 'Doretti' ? ['The shelf in front of the bulkhead, beside the battery, on the driver’s side. It’s a brass plate']
+    : model === 'Italia' ? ['High on the right-hand side of the bulkhead. It’s a Triumph plate, like a TR3’s']
     : [`${bulkhead}. It’s a smaller plate than on the TR2 and TR3`];
   const engine: Record<string, string> = {
     TR2: 'TS12345E', TR3: 'TS12345E', TR3A: 'TS12345E', TR3B: 'TSF123E', TR4: 'CT12345E', TR4A: 'CT12345E',
     TR5: 'CP1234E', TR250: 'CC1234E', TR6: 'CP12345E or CC12345E',
+    Doretti: 'TS1234E', Italia: 'TS12345E',
   };
   const notThis: string[] = [];
   if (engine[model]) notThis.push(`An engine number usually ends in E, such as ${engine[model]}.`);
@@ -221,6 +257,8 @@ export function about(model: string): { places: string[]; notThis: string[] } {
   if (model === 'TR250' || model === 'TR6') notThis.push('A body number has its letters last, such as 12345CC.');
   if (model === 'TR7') notThis.push('An engine number starts with CL, CG, CV or CK.');
   if (model === 'TR8') notThis.push('An engine number starts with a number between 10E and 15E.');
+  if (model === 'Doretti') notThis.push('The body number is on the same plate, below the chassis number.');
+  if (model === 'Italia') notThis.push('The Vignale number is a separate number, from 1 to about 330.');
   if (wedge) notThis.push('The body number is on a small tag by a bonnet hinge, or on a suspension tower.');
   return { places, notThis };
 }
@@ -229,7 +267,8 @@ export function about(model: string): { places: string[]; notThis: string[] } {
 
 export type Fit = { verdict: 'fits' | 'differs' | 'unknown'; messages: string[]; reads: string | null };
 
-export function checkFit(model: string, choices: Choices, input: string): Fit {
+export function checkFit(model: string, choices: Choices, typed: string): Fit {
+  const input = model === 'Doretti' && !/doretti/i.test(typed) ? `DORETTI ${typed}` : typed;
   const d = readCommission(input).best;
   if (!d) {
     const why = identifyOther(input) ?? readNearMiss(input)?.problem ?? 'We can’t read that as a commission number or VIN.';
@@ -237,11 +276,11 @@ export function checkFit(model: string, choices: Choices, input: string): Fit {
   }
   const reads = d.canonical;
   if (!d.inRange) return { verdict: 'unknown', messages: [d.notes.find((n) => n.includes('outside')) ?? 'That number is outside the known production ranges.'], reads };
-  if (d.model !== model) return { verdict: 'differs', messages: [`${reads} is a ${d.model} number, not a ${model}.`], reads };
+  if (d.model !== model) return { verdict: 'differs', messages: [`${reads} is ${an(d.model)} number, not ${an(model)}.${model === 'Italia' ? ' An Italia’s number ends in CO or COO.' : ''}`], reads };
 
   const same = VARIANTS.get(model)!.filter((v) => matches(v, d.identity, d.kind === 'vin'));
   if (!same.length) return { verdict: 'unknown', messages: [`${reads} is a ${model} number, but an unusual one. Ask a registrar.`], reads };
-  const suffix = reads.split(' ')[1] ?? '';
+  const suffix = compact(reads).slice(d.identity.length);
   const exact = same.filter((v) => suffixSuits(v, suffix));
   const pool = exact.length ? exact : same;
   const messages: string[] = [];

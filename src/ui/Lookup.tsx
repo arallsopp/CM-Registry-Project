@@ -7,6 +7,7 @@ import { carStatus } from '../store/decisions';
 import type { Car } from '../store/types';
 import { errorText, store } from './context';
 import { CarList } from './CarList';
+import { DorettiNote } from './DorettiNote';
 import { NearMissNote } from './NearMissNote';
 import { useRefresh } from './useRefresh';
 import { useViewer } from './viewer';
@@ -66,6 +67,7 @@ export function Lookup({ initial }: { initial: string }) {
             ))}
           </>
         )}
+        <DorettiNote typed={query} onPick={update} />
         {miss && <NearMissNote miss={miss} onPick={update} />}
         {asked && other && <p class="note">{other}</p>}
         {asked && !best && reg.suggestion && (

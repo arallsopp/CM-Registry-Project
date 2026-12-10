@@ -8,7 +8,7 @@ export function Plate({ decoded, verdict }: { decoded: Decoded; verdict?: Verdic
     <section class="plate" aria-label={`Decoded number ${decoded.canonical}`}>
       <i class="rivet tl" /><i class="rivet tr" /><i class="rivet bl" /><i class="rivet br" />
       <div class="plate-head">
-        <span class="plate-label">{decoded.kind === 'vin' ? 'VIN' : 'Commission no.'}</span>
+        <span class="plate-label">{decoded.kind === 'vin' ? 'VIN' : decoded.kind === 'doretti' ? 'Chassis no.' : 'Commission no.'}</span>
         <strong class={decoded.canonical.length > 11 ? 'stamp long' : 'stamp'}>{decoded.canonical}</strong>
       </div>
       <dl>

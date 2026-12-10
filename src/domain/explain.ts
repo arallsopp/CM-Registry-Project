@@ -1,6 +1,6 @@
 /** Why the decoder says what it says, and where each part came from. */
 import type { Decoded } from './commission';
-import { SERIES, VIN_BLOCKS } from './series';
+import { DORETTI, SERIES, VIN_BLOCKS } from './series';
 
 export interface Source { name: string; url: string }
 export interface Step {
@@ -17,6 +17,11 @@ const S = {
   vtr3: { name: 'Vintage Triumph Register, TR3', url: 'https://vintagetriumphregister.org/tr3/' },
   vtr4: { name: 'Vintage Triumph Register, TR4', url: 'https://vintagetriumphregister.org/tr4/' },
   vtr4a: { name: 'Vintage Triumph Register, TR4A', url: 'https://vintagetriumphregister.org/tr4a/' },
+  italia: { name: 'Adrian Sinnott’s Italia history', url: 'http://www.adriansinnott.com/italia/italiahistory.html' },
+  vtrItalia: { name: 'Vintage Triumph Register, Italia', url: 'https://vintagetriumphregister.org/italia/' },
+  veloce: { name: 'VeloceToday', url: 'https://velocetoday.com/italias-triumph/' },
+  doretti: { name: 'Doretti Cars and Owners', url: 'https://www.doretti.co.uk/gallery.htm' },
+  swallow: { name: 'Wolverhampton History', url: 'http://www.historywebsite.co.uk/Museum/Transport/Cars/Swallow.htm' },
   wedge: { name: 'Triumph Wedge Owners Association', url: 'https://triumphwedgeowners.org/vin-numbers-decoded/' },
 } satisfies Record<string, Source>;
 
@@ -31,6 +36,8 @@ function rangeSources(prefix: string, model: string, from: number): Source[] {
 
 export function explain(d: Decoded): Step[] {
   if (d.kind === 'vin') return explainVin(d);
+  if (d.kind === 'doretti') return explainDoretti(d);
+  if (d.model === 'Italia') return explainItalia(d);
   const m = /^([A-Z]+)(\d+)$/.exec(d.identity);
   const series = m && SERIES.find((s) => s.prefix === m[1]);
   if (!m || !series) return [];
@@ -68,6 +75,32 @@ export function explain(d: Decoded): Step[] {
   }
   add(wedge ? 'The engine size comes from knowing the model. It isn’t in the number.' : 'The engine, factory and any market shown come from knowing the model. They aren’t in the number.', [], 'general');
   return steps;
+}
+
+function explainItalia(d: Decoded): Step[] {
+  const ending = d.canonical.slice(d.identity.length).trim();
+  const steps: Step[] = [];
+  const add = (text: string, sources: Source[], basis?: Step['basis']) => steps.push({ text, sources, basis });
+  if (d.identity.startsWith('TSF')) add('TSF501 to TSF530 were the last TR3B chassis with the 1991 cc engine, and they were used for Italias.', [S.vtrItalia, S.veloce]);
+  else add(`TS is a TR3 number, as Italias were built on TR3 chassis. The first production Italia was TS51639${d.inRange ? '' : ', and no Italia we found is near this one'}.`, [S.vtrItalia]);
+  if (ending.includes('C')) {
+    add(`${ending.endsWith('OO') ? 'COO' : 'CO'} at the end means Triumph supplied only the chassis${ending.endsWith('OO') ? ', with overdrive' : ''}. We’ve taken that to mean an Italia, but a registrar should check.`, [S.italia], 'worked');
+  } else if (ending.includes('O')) add('O at the end means factory overdrive, as on other TR3s.', [], 'general');
+  if (ending.startsWith('L')) add('The L means left-hand drive.', [S.veloce]);
+  else add('There’s no L, so we’ve assumed it’s right-hand drive.', [], 'worked');
+  add('The body, engine and factory come from knowing the model. They aren’t in the number.', [], 'general');
+  return steps;
+}
+
+function explainDoretti(d: Decoded): Step[] {
+  return [
+    {
+      text: d.inRange ? `Dorettis are thought to be numbered ${DORETTI.from} to ${DORETTI.to}, as that matches the 276 built. Our sources don’t agree on the last one.`
+        : `Dorettis are thought to be numbered ${DORETTI.from} to ${DORETTI.to}. Others exist, including prototypes and cars built from spare parts.`,
+      sources: [S.doretti, S.swallow], basis: 'worked',
+    },
+    { text: 'Everything else comes from knowing it’s a Doretti. It isn’t in the number.', sources: [], basis: 'general' },
+  ];
 }
 
 function explainVin(d: Decoded): Step[] {

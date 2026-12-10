@@ -62,6 +62,13 @@ describe('checking a number against a description', () => {
     expect(checkFit('TR5', { overdrive: 'Fitted at the factory' }, 'CP2727 0').verdict).toBe('fits');
     expect(checkFit('TR4A', {}, 'ICTC60000').verdict).toBe('fits');
   });
+  it('checks Italias and Dorettis', () => {
+    expect(checkFit('Doretti', {}, '1208').verdict).toBe('fits');
+    expect(checkFit('Doretti', {}, '1292').verdict).toBe('unknown');
+    expect(checkFit('Italia', { steering: 'Left-hand drive' }, 'TS69050 LCO').verdict).toBe('fits');
+    expect(checkFit('Italia', {}, 'TS69050 L').messages[0]).toBe('TS69050 L is a TR3A number, not an Italia. An Italia’s number ends in CO or COO.');
+    expect(expected('Italia', { steering: 'Left-hand drive', overdrive: 'Fitted at the factory' }).patterns.map((p) => p.plate)).toEqual(['TSF ••• LCOO', 'TS ••••• LCOO']);
+  });
   it('does not judge what it cannot read', () => {
     expect(checkFit('TR5', {}, 'CP2727E').messages[0]).toMatch(/engine number/);
     expect(checkFit('TR8', {}, 'TPAZDV8204667').verdict).toBe('unknown');

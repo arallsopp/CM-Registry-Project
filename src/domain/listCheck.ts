@@ -1,6 +1,7 @@
 /** Checks a whole list of cars, such as a registrar's spreadsheet. */
 import { compact } from './confusables';
 import { identifyOther, readCommission, type Decoded } from './commission';
+import { an } from './expect';
 import { readNearMiss } from './nearMiss';
 
 export const ISSUES = {
@@ -21,6 +22,8 @@ export interface RowCheck {
   /** Position in the table. */
   index: number;
   typed: string;
+  /** The number to read, which says so if the list records the car as a Doretti. */
+  number: string;
   recorded: string;
   decoded: Decoded | null;
   issues: { kind: IssueKind; message: string }[];
@@ -68,6 +71,8 @@ export function guessExtras(rows: string[][], headings: boolean): Extras {
 
 /** "Triumph TR4a IRS" is a TR4A. Null when it doesn't say. */
 export function readModel(text: string): string | null {
+  if (/doretti/i.test(text)) return 'Doretti';
+  if (/\bitalia\b/i.test(text)) return 'Italia';
   const m = /TR[\s-]*(250|[2-8])[\s-]*([AB](?![A-Z]))?/i.exec(text);
   if (!m) return null;
   const model = `TR${m[1]}${(m[2] ?? '').toUpperCase()}`;
@@ -109,12 +114,13 @@ export function checkList(rows: string[][], cols: Columns, headings: boolean): R
 }
 
 function checkRow(typed: string, recorded: string, yearText: string, index: number): RowCheck {
-  const check: RowCheck = { index, typed, recorded, decoded: null, issues: [], suggestions: [] };
+  const model = readModel(recorded);
+  const number = model === 'Doretti' && typed && !/doretti/i.test(typed) ? `DORETTI ${typed}` : typed;
+  const check: RowCheck = { index, typed, number, recorded, decoded: null, issues: [], suggestions: [] };
   const issue = (kind: IssueKind, message: string) => check.issues.push({ kind, message });
   if (!typed) { issue('missing', 'There’s no commission number or VIN.'); return check; }
 
-  const reading = readCommission(typed);
-  const model = readModel(recorded);
+  const reading = readCommission(number);
   let d = reading.best;
   if (!d) {
     const near = readNearMiss(typed);
@@ -130,7 +136,7 @@ function checkRow(typed: string, recorded: string, yearText: string, index: numb
     issue('typo', `As typed this is a ${d.model}, but it’s recorded as a ${model}. ${better.canonical} would be a ${model}.`);
     d = better;
   } else if (reading.corrected && d.inRange) {
-    const options = [d, ...reading.alternatives].filter((x) => compact(x.canonical) !== compact(typed));
+    const options = [d, ...reading.alternatives].filter((x) => compact(x.canonical) !== compact(number));
     check.suggestions = options.map((x) => x.canonical);
     issue('typo', `Probably ${check.suggestions.join(', or possibly ')}.`);
   }
@@ -138,7 +144,7 @@ function checkRow(typed: string, recorded: string, yearText: string, index: numb
 
   if (!d.inRange) issue('range', d.notes.find((n) => n.includes('outside')) ?? 'This is outside the known production ranges.');
   for (const n of d.notes) if (n.startsWith('The check digit') || n.startsWith('The factory letter')) issue('mismatch', n);
-  if (model && !d.model.split(' or ').includes(model)) issue('mismatch', `Recorded as a ${model}, but the number is a ${d.model}.`);
+  if (model && !d.model.split(' or ').includes(model)) issue('mismatch', `Recorded as ${an(model)}, but the number is ${an(d.model)}.`);
 
   const year = readYear(yearText);
   const known = yearsOf(d);

@@ -4,6 +4,8 @@
  *   [M]  Moss Motors TR250/TR6 vehicle identification
  *   [V]  Vintage Triumph Register model pages
  *   [W]  triumphwedgeowners.org, "VIN numbers decoded"
+ *   [I]  Italias: adriansinnott.com/italia, the Vintage Triumph Register and auction listings
+ *   [D]  Dorettis: doretti.co.uk and historywebsite.co.uk
  * Where they disagree the range carries a `note`, which the app shows to the user.
  */
 export interface Range {
@@ -67,7 +69,7 @@ export const SERIES: Series[] = [
     ],
   },
   { prefix: 'TSF', kind: 'classic', engine: '1991 cc 4-cylinder, twin carburettors', factory: 'Canley, Coventry', market: NA,
-    ranges: [r(1, 530, 'TR3B', '1962', 'Mar–Sep 1962')] },
+    ranges: [r(1, 500, 'TR3B', '1962', 'Mar–Sep 1962')] }, // the rest are Italias
   { prefix: 'TCF', kind: 'classic', engine: '2138 cc 4-cylinder, twin carburettors', factory: 'Canley, Coventry', market: NA,
     ranges: [r(1, 2804, 'TR3B', '1962', 'May–Dec 1962')] },
   {
@@ -155,6 +157,17 @@ export const SERIES: Series[] = [
   { prefix: 'TCV', kind: 'wedge', engine: '3528 cc V8', factory: 'Canley, Coventry', market: NA, lhd: true, body: 'Convertible',
     ranges: [r(200001, 215080, 'TR8', '1979–80', 'from Oct 1979')] },
 ];
+
+/**
+ * Italias share the TR3's numbers, and it's the ending that tells them apart: see `readItalia`.
+ * TS51639 was the first production car. The latest TS we've found is 79336, so this allows any TR3A after the first.
+ */
+export const ITALIA = [
+  { prefix: 'TSF', digits: 3, from: 501, to: 530, built: '1962' },
+  { prefix: 'TS', digits: 5, from: 51639, to: 83572, built: '' }, // taken from the TR3A's ranges
+];
+/** 276 were built. Sources agree it starts at 1000, and differ on the end. A few higher numbers exist, unexplained. */
+export const DORETTI = { from: 1000, to: 1275 };
 
 /** Serial blocks used by the VIN-era cars (TP… and SATP…). */
 export const VIN_BLOCKS = [
