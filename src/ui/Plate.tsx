@@ -1,4 +1,5 @@
 import type { Decoded } from '../domain/commission';
+import { HowWeKnow } from './HowWeKnow';
 
 /** A decoded number, set out like the riveted plate it came from. */
 export function Plate({ decoded }: { decoded: Decoded }) {
@@ -15,6 +16,7 @@ export function Plate({ decoded }: { decoded: Decoded }) {
         ))}
       </dl>
       {decoded.notes.length > 0 && <ul class="plate-notes">{decoded.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      <HowWeKnow decoded={decoded} />
     </section>
   );
 }

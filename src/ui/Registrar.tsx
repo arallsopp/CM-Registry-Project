@@ -35,6 +35,12 @@ export function Registrar() {
       {error && <p class="error" role="alert">{error}</p>}
 
       <section class="block">
+        <h2>Check a spreadsheet</h2>
+        <p>Find typing slips, duplicates and mismatches in a list you already keep. The file stays on this device.</p>
+        <a class="button" href="#/check">Check a spreadsheet</a>
+      </section>
+
+      <section class="block">
         <h2>Claims to check</h2>
         {pending.length === 0 ? <p>No claims are waiting.</p> : (
           <ul class="queue">

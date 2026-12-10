@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { About } from './About';
+import { ListCheck } from './ListCheck';
 import { Lookup } from './Lookup';
 import { CarPage } from './CarPage';
 import { CarForm } from './CarForm';
@@ -18,6 +19,7 @@ function Screen({ path }: { path: string }) {
   if (page === 'add') return <CarForm key={path} commission={params.get('n') ?? ''} registration={params.get('r') ?? ''} />;
   if (page === 'number') return <Expect key={path} params={params} />;
   if (page === 'about') return <About />;
+  if (page === 'check') return <ListCheck />;
   if (page === 'registrar') return <Registrar />;
   return <Lookup key={path} initial={params.get('q') ?? ''} />;
 }

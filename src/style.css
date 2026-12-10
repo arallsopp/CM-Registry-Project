@@ -135,3 +135,21 @@ select { min-height: 2.9rem; }
 .foot a { color: #fff; display: inline-block; padding: .5rem 0; }
 .foot :focus-visible { outline-color: #fff; }
 .plain li + li { margin-top: .4rem; }
+.why { margin-top: 1rem; }
+.why ul { margin: .4rem 0 .75rem; padding-left: 1.2rem; }
+.why li + li { margin-top: .5rem; }
+.why p { margin: 0; }
+.plate .sub { color: #3a413f; }
+.plate a { color: #004384; }
+.tick { display: flex; gap: .6rem; align-items: center; margin-top: 1rem; }
+.tick input { width: 1.2rem; height: 1.2rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.filters button { font: inherit; font-size: .95rem; color: var(--blue); background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: .4rem .8rem; cursor: pointer; }
+.filters button[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.filters :focus-visible { outline-offset: 2px; }
+.rows { list-style: none; margin: 1.25rem 0; padding: 0; }
+.rows li { padding: .9rem 0; border-top: 1px solid var(--line); }
+.rows p { margin: 0 0 .4rem; }
+.row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; margin-bottom: .3rem; }
+.row-head .stamp { font-size: 1.15rem; white-space: pre-wrap; }
+.accepted { background: #e0f0e4; border-radius: 8px; padding: .2rem .8rem; }
