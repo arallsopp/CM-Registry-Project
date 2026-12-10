@@ -4,6 +4,7 @@ import { readPaint, readTrim } from '../domain/paint';
 import { readRegistration } from '../domain/registration';
 import { findDuplicate } from '../store/register';
 import type { Car, CarDetails } from '../store/types';
+import { newId } from '../id';
 import { errorText, go, store } from './context';
 import { Plate } from './Plate';
 
@@ -66,7 +67,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         chassis: trimmed.chassis.toUpperCase(),
         paintCode: trimmed.paintCode.toUpperCase(),
         trimCode: trimmed.trimCode.toUpperCase(),
-        id: existing?.id ?? crypto.randomUUID(),
+        id: existing?.id ?? newId(),
         claim: existing?.claim ?? null,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,

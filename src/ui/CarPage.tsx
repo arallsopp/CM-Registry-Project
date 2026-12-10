@@ -4,6 +4,7 @@ import { readPaint, readTrim } from '../domain/paint';
 import { preparePhoto } from '../photo';
 import type { Car, Photo } from '../store/types';
 import { BlobImage } from './BlobImage';
+import { newId } from '../id';
 import { errorText, go, store } from './context';
 import { Plate } from './Plate';
 
@@ -45,7 +46,7 @@ export function CarPage({ id }: { id: string }) {
     setBusy(true);
     await attempt(async () => {
       for (const f of files) {
-        const photo: Photo = { id: crypto.randomUUID(), carId: id, blob: await preparePhoto(f), addedAt: new Date().toISOString() };
+        const photo: Photo = { id: newId(), carId: id, blob: await preparePhoto(f), addedAt: new Date().toISOString() };
         await store.savePhoto(photo);
         setPhotos((p) => [...p, photo]);
       }
