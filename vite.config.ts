@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 // GitHub Pages serves the site from /<repo-name>/. Change this if it moves to its own domain.
 export default defineConfig({
-  base: process.env.BASE_PATH ?? '/tr-car-register/',
+  base: process.env.BASE_PATH ?? '/CM-Registry-Project/',
   plugins: [
     preact(),
     VitePWA({

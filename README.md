@@ -1,7 +1,7 @@
 # TR Car Register
 
 A PWA for decoding, finding and recording Triumph TR cars (TR2 to TR8).
-Live at <https://arallsopp.github.io/tr-car-register/>. A member project, not an official TR Register service.
+Live at <https://arallsopp.github.io/CM-Registry-Project/>. A member project, not an official TR Register service.
 
 ## Run it
 
