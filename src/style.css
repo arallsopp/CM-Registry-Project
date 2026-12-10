@@ -132,3 +132,6 @@ select { min-height: 2.9rem; }
 .gist { margin: .9rem 0 .4rem; }
 .plate summary { cursor: pointer; padding: .3rem 0; text-decoration: underline; text-underline-offset: .15em; }
 .then { margin-top: 1rem; }
+.foot a { color: #fff; display: inline-block; padding: .5rem 0; }
+.foot :focus-visible { outline-color: #fff; }
+.plain li + li { margin-top: .4rem; }
