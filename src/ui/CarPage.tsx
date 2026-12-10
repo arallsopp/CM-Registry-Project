@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { readCommission } from '../domain/commission';
 import { preparePhoto } from '../photo';
 import { claimCar, decidedAt, rejectionReason, verdictOn, withdrawClaim } from '../store/decisions';
+import { carEmail } from '../store/email';
 import type { Car, Photo } from '../store/types';
+import { AboutYou, readAboutYou, type Owner } from './AboutYou';
 import { BlobImage } from './BlobImage';
 import { CarDetails } from './CarDetails';
 import { newId } from '../id';
-import { errorText, go, store } from './context';
+import { errorText, go, samePhotos, store } from './context';
 import { longDate } from './dates';
-import { LoadFile } from './LoadFile';
 import { Plate } from './Plate';
-import { SendCar } from './SendCar';
+import { useRefresh } from './useRefresh';
 import { VerdictText } from './VerdictText';
 
 export function CarPage({ id }: { id: string }) {
@@ -23,11 +24,12 @@ export function CarPage({ id }: { id: string }) {
   const [removing, setRemoving] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
-  const load = () => Promise.all([store.car(id), store.photos(id)]).then(([c, p]) => { setCar(c); setPhotos(p); });
+  const load = () => Promise.all([store.car(id), store.photos(id)]).then(([c, p]) => { setCar(c); setPhotos(samePhotos(p)); });
   useEffect(() => { load().catch((e) => { setCar(null); setError(errorText(e)); }); }, [id]);
+  useRefresh(() => { if (!busy) load().catch((e) => setError(errorText(e))); });
 
   if (car === undefined) return null;
-  if (!car) return <p>{error || 'That car isn’t on this device.'} <a href="#/">Back to search</a></p>;
+  if (!car) return <p>{error || 'That car isn’t on the register.'} <a href="#/">Back to search</a></p>;
 
   const d = readCommission(car.commission).best;
   const verdict = verdictOn(car);
@@ -84,12 +86,12 @@ export function CarPage({ id }: { id: string }) {
       </section>
 
       {d ? <Plate decoded={d} verdict={verdict} /> : <p class="note">We can’t decode <b>{car.commission}</b>.{!verdict && ' A registrar can check it.'}</p>}
-      {verdict && (verdict.result === 'wrong' || !d?.inRange) && (
+      {verdict ? (
         <div class={verdict.result === 'wrong' ? 'note differs' : 'note fits'}>
           <VerdictText verdict={verdict} />
-          {verdict.result === 'wrong' && <p><a href={`#/edit/${id}`}>Correct the number</a></p>}
+          {verdict.result === 'wrong' && <p><a href={`#/edit/${id}`}>Correct this car</a>, and it will wait for a registrar again.</p>}
         </div>
-      )}
+      ) : <p class="note">Waiting for a registrar to accept this car.</p>}
 
       <CarDetails car={car} />
 
@@ -104,7 +106,7 @@ export function CarPage({ id }: { id: string }) {
           <p>A registrar has confirmed the owner of this car.</p>
         ) : car.claim?.status === 'pending' ? (
           <>
-            <p>Someone has claimed this car. A registrar needs to confirm it, so send it to one if you haven’t yet.</p>
+            <p>Someone has claimed this car. A registrar needs to confirm it.</p>
             <button class="button quiet" onClick={() => update(withdrawClaim)}>Withdraw claim</button>
           </>
         ) : (
@@ -121,12 +123,9 @@ export function CarPage({ id }: { id: string }) {
       </section>
 
       <section class="block">
-        <h2>Registrars</h2>
-        <p>Nothing is sent automatically. You can send this car to a registrar to check. You’ll only see what they decide if they send you a file back and you load it here.</p>
-        <SendCar car={car} photos={photos} to="registrar" />
-        <div class="actions then">
-          <LoadFile label="Load a registrar’s reply" onLoaded={load} />
-          <a href={`#/review/${id}`}>I’m a registrar: review this car</a>
+        <div class="actions">
+          <a href={carEmail(car)}>Send this as an email</a>
+          <a href={`#/review/${id}`}>Review this car as a registrar</a>
         </div>
       </section>
 
@@ -143,22 +142,17 @@ export function CarPage({ id }: { id: string }) {
   );
 }
 
-function ClaimForm({ onSubmit, onCancel }: { onSubmit: (c: { name: string; memberNo: string; contact: string }) => void; onCancel: () => void }) {
+function ClaimForm({ onSubmit, onCancel }: { onSubmit: (owner: Owner) => void; onCancel: () => void }) {
   const [error, setError] = useState('');
   return (
     <form class="form" noValidate onSubmit={(e) => {
       e.preventDefault();
-      const f = new FormData(e.currentTarget as HTMLFormElement);
-      const get = (k: string) => String(f.get(k) ?? '').trim();
-      if (!get('name') || !get('contact')) { setError('Enter your name and a way for a registrar to reach you.'); return; }
-      onSubmit({ name: get('name'), memberNo: get('memberNo'), contact: get('contact') });
+      const r = readAboutYou(e.currentTarget as HTMLFormElement);
+      if (r.problem !== undefined) setError(r.problem); else onSubmit(r.owner);
     }}>
-      <p>A registrar uses these details to check your claim. They don’t appear on this page, but there’s no sign-in, so anyone using this device can find them on the registrars’ pages. Anyone you send this car to, or who gets a register file saved from this device, can see them too.</p>
-      <div class="pair">
-        <div class="field"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" /></div>
-        <div class="field"><label for="memberNo">Membership number (optional)</label><input id="memberNo" name="memberNo" autocomplete="off" /></div>
-      </div>
-      <div class="field"><label for="contact">Email or phone</label><input id="contact" name="contact" autocomplete="email" /></div>
+      <h3>About you</h3>
+      <p>A registrar uses these details to check that the car is yours. They don’t appear on this page.</p>
+      <AboutYou />
       {error && <p class="error" role="alert">{error}</p>}
       <div class="actions"><button class="button">Claim this car</button><button type="button" class="link" onClick={onCancel}>Cancel</button></div>
     </form>

@@ -1,95 +1,82 @@
 import { useEffect, useState } from 'preact/hooks';
-import { readCommission } from '../domain/commission';
-import { download } from '../download';
-import { exportBackup } from '../store/backup';
-import { needsChecking, verdictOn } from '../store/decisions';
+import { carStatus, inQueue } from '../store/decisions';
+import { searchRegister } from '../store/register';
 import type { Car } from '../store/types';
+import { CarList } from './CarList';
 import { errorText, store } from './context';
-import { LoadFile } from './LoadFile';
+import { ListCheck } from './ListCheck';
+import { useRefresh } from './useRefresh';
+import { SignInNote } from './SignInNote';
 
-function Queue({ cars, about }: { cars: Car[]; about: (c: Car) => string }) {
-  return (
-    <ul class="queue">
-      {cars.map((c) => (
-        <li key={c.id}>
-          <div><b>{c.commission}</b><span class="sub">{about(c)}</span></div>
-          <a class="button quiet" href={`#/review/${c.id}`} aria-label={`Review ${c.commission}`}>Review</a>
-        </li>
-      ))}
-    </ul>
-  );
-}
+const FILTERS = { all: 'All', waiting: 'Waiting', accepted: 'Accepted', rejected: 'Rejected' } as const;
+type Filter = keyof typeof FILTERS;
 
-const outcome = (c: Car) => [
-  c.claim?.status === 'confirmed' && 'Owner confirmed',
-  c.claim?.status === 'rejected' && 'Claim rejected',
-  verdictOn(c)?.result === 'genuine' && 'Number is genuine',
-  verdictOn(c)?.result === 'wrong' && 'Number needs correcting',
-].filter(Boolean).join(', ');
-
-export function Registrar() {
-  const [cars, setCars] = useState<Car[]>([]);
+export function Registrar({ tab, params }: { tab: string; params: URLSearchParams }) {
+  const [cars, setCars] = useState<Car[] | null>(null);
   const [error, setError] = useState('');
-  const attempt = async (work: () => Promise<unknown>) => {
+  const load = async () => {
     setError('');
-    try { await work(); } catch (e) { setError(errorText(e)); }
+    try { setCars(await store.cars()); } catch (e) { setError(errorText(e)); }
   };
-  const load = () => attempt(async () => setCars(await store.cars()));
   useEffect(() => { void load(); }, []);
+  useRefresh(load);
 
-  const pending = cars.filter((c) => c.claim?.status === 'pending');
-  const unsure = cars.filter((c) => needsChecking(c, !!readCommission(c.commission).best?.inRange));
-  const decided = cars.filter(outcome);
-  const rest = cars.filter((c) => !pending.includes(c) && !unsure.includes(c) && !decided.includes(c));
-  const save = () => attempt(async () => download(await exportBackup(store), `tr-register-${new Date().toISOString().slice(0, 10)}.json`));
+  const queue = cars?.filter(inQueue).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)) ?? [];
+  const tabs = [['', queue.length ? `Review cars (${queue.length})` : 'Review cars'], ['find', 'Find a car'], ['import', 'Import from CSV']];
 
   return (
     <>
       <h1>For registrars</h1>
-      <p class="note">There’s no sign-in yet, so anyone using this device can see this page.</p>
+      <SignInNote />
+      <nav class="tabs" aria-label="For registrars">
+        {tabs.map(([t, label]) => <a key={t} href={t ? `#/registrar/${t}` : '#/registrar'} aria-current={t === tab ? 'page' : undefined}>{label}</a>)}
+      </nav>
       {error && <p class="error" role="alert">{error}</p>}
-
-      <section class="block">
-        <h2>Check a spreadsheet</h2>
-        <p>Find typing slips, duplicates and mismatches in a list you already keep. The file stays on this device.</p>
-        <a class="button" href="#/check">Check a spreadsheet</a>
-      </section>
-
-      <section class="block">
-        <h2>Claims to check</h2>
-        {pending.length === 0 ? <p>No claims are waiting.</p>
-          : <Queue cars={pending} about={(c) => [c.claim!.name, c.claim!.memberNo && `member ${c.claim!.memberNo}`].filter(Boolean).join(', ')} />}
-      </section>
-
-      <section class="block">
-        <h2>Numbers to check</h2>
-        {unsure.length === 0 ? <p>No numbers need checking.</p>
-          : <Queue cars={unsure} about={(c) => `Typed as “${c.commissionTyped}”${verdictOn(c) ? '. Needs correcting' : ''}`} />}
-      </section>
-
-      {decided.length > 0 && (
-        <section class="block">
-          <h2>Already decided</h2>
-          <p>Open one to change your mind, or to send the decision to the member.</p>
-          <Queue cars={decided} about={outcome} />
-        </section>
-      )}
-
-      {rest.length > 0 && (
-        <section class="block">
-          <h2>Other cars</h2>
-          <Queue cars={rest} about={(c) => c.registration} />
-        </section>
-      )}
-
-      <section class="block">
-        <h2>Move the register between devices</h2>
-        <p>Save everything to a file, then load it on another device. You can also load a car that a member has sent you. Loading adds to what’s there and keeps the newer version of each car, along with registrars’ decisions. Files include owners’ contact details, so share them with care.</p>
-        <div class="actions">
-          <button class="button" onClick={save} disabled={cars.length === 0}>Save register file</button>
-          <LoadFile label="Load register file" onLoaded={load} />
-        </div>
-      </section>
+      {cars && (tab === 'find' ? <FindCar cars={cars} params={params} />
+        : tab === 'import' ? <ListCheck cars={cars} onImported={load} />
+        : <ReviewQueue cars={cars} queue={queue} />)}
     </>
+  );
+}
+
+function ReviewQueue({ cars, queue }: { cars: Car[]; queue: Car[] }) {
+  return (
+    <section>
+      <h2>Cars to review</h2>
+      {queue.length > 0 ? <><p>Open a car to check it, then accept or reject it. The longest wait is first.</p><CarList cars={queue} registrar /></>
+        : <p>{cars.length ? 'No cars are waiting.' : <>The register is empty. <a href="#/registrar/import">Import cars from a CSV file</a> to start it off.</>}</p>}
+    </section>
+  );
+}
+
+function FindCar({ cars, params }: { cars: Car[]; params: URLSearchParams }) {
+  const [query, setQuery] = useState(params.get('q') ?? '');
+  const [filter, setFilter] = useState<Filter>(() => {
+    const f = params.get('show') as Filter;
+    return Object.hasOwn(FILTERS, f ?? '') ? f : 'all';
+  });
+  // Kept in the address, so Back from a car returns to the same search.
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (query.trim()) p.set('q', query);
+    if (filter !== 'all') p.set('show', filter);
+    history.replaceState(null, '', `#/registrar/find${p.size ? `?${p}` : ''}`);
+  }, [query, filter]);
+
+  const found = query.trim() ? searchRegister(cars, query) : [...cars].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const matching = (f: Filter) => (f === 'all' ? found : found.filter((c) => carStatus(c) === f));
+  const shown = matching(filter);
+
+  return (
+    <section>
+      <h2><label for="find">Find a car</label></h2>
+      <input id="find" type="search" value={query} onInput={(e) => setQuery(e.currentTarget.value)} autocomplete="off" spellcheck={false} aria-describedby="find-hint" />
+      <p class="hint" id="find-hint">Search by number, owner, membership number, model, colour or notes.</p>
+      <div class="filters then" role="group" aria-label="Show">
+        {(Object.keys(FILTERS) as Filter[]).map((f) => <button key={f} aria-pressed={f === filter} onClick={() => setFilter(f)}>{FILTERS[f]} <b>{matching(f).length}</b></button>)}
+      </div>
+      <p class="sub" role="status">{shown.length === 0 ? 'No cars found.' : `${shown.length} ${shown.length === 1 ? 'car' : 'cars'}`}</p>
+      <CarList key={`${filter} ${query}`} cars={shown} registrar />
+    </section>
   );
 }

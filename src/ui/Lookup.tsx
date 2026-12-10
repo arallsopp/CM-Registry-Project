@@ -7,6 +7,7 @@ import type { Car } from '../store/types';
 import { errorText, store } from './context';
 import { CarList } from './CarList';
 import { NearMissNote } from './NearMissNote';
+import { useRefresh } from './useRefresh';
 import { Plate } from './Plate';
 
 export function Lookup({ initial }: { initial: string }) {
@@ -14,7 +15,9 @@ export function Lookup({ initial }: { initial: string }) {
   const [cars, setCars] = useState<Car[] | null>(null);
   const [error, setError] = useState('');
 
-  useEffect(() => { store.cars().then(setCars, (e) => setError(errorText(e))); }, []);
+  const load = () => { store.cars().then(setCars, (e) => setError(errorText(e))); };
+  useEffect(load, []);
+  useRefresh(load);
 
   const update = (q: string) => {
     setQuery(q);

@@ -15,6 +15,8 @@ export type IssueKind = keyof typeof ISSUES;
 
 /** Column positions. -1 means the list has no such column. */
 export interface Columns { number: number; model: number; year: number }
+/** Other columns worth importing. -1 means the list has no such column. */
+export interface Extras { owner: number; memberNo: number; registration: number; engine: number; colour: number }
 export interface RowCheck {
   /** Position in the table. */
   index: number;
@@ -50,6 +52,18 @@ export function guessColumns(rows: string[][], headings: boolean): Columns {
     }
   }
   return { number, model: named(/model/, /^type$/), year: named(/year/, /built|build date/) };
+}
+
+export function guessExtras(rows: string[][], headings: boolean): Extras {
+  const names = headings ? rows[0].map((h) => h.trim().toLowerCase()) : [];
+  const named = (p: RegExp) => names.findIndex((n) => p.test(n) && !/date|year/.test(n));
+  return {
+    owner: named(/owner|keeper|surname|^((full|member)( |'s |’s ))?name$/),
+    memberNo: named(/^member$|member.*(no\b|num|id\b)/),
+    registration: named(/^reg\b|registration|plate/),
+    engine: named(/engine/),
+    colour: named(/colou?r/),
+  };
 }
 
 /** "Triumph TR4a IRS" is a TR4A. Null when it doesn't say. */
@@ -156,25 +170,25 @@ export function correctedRows(rows: string[][], cols: Columns, headings: boolean
 }
 
 /** For showing the idea without anyone's real records. */
-export const SAMPLE = `Ref,Model,Commission no,Numberplate,Year
-1,TR5,CP2727 O,,1968
-2,TR5,CP1840,,1968
-3,TR5,CP 2727 0,,1968
-4,TR4A,CTC 64SOO L,,1966
-5,TR6,CP26OI2 O,,1969
-6,TR6,CF1250U,,1973
-7,TR4,CTC58211,,1965
-8,TR3A,TS 45210 LO,,1959
-9,TR3A,T5 61022 L,,1960
-10,TR2,TS 4410,,1954
-11,TR2,TS 4410 O,,1954
-12,TR8,TPAZDV8204667,,1980
-13,TR7,ACG12650 F,,1977
-14,TR6,CP9999,,1971
-15,TR250,CD5110E,,1968
-16,TR4,CT 18950,,1968
-17,TR6,,,1972
-18,TR8,SATPV458XBA407609,,1981
-19,TR3B,TCF1204 L,,1962
-20,TR7,TPADJ7AA405120,,1981
+export const SAMPLE = `Ref,Model,Commission no,Numberplate,Year,Owner,Membership no
+1,TR5,CP2727 O,,1968,Pat Example,10001
+2,TR5,CP1840,,1968,Sam Sample,10002
+3,TR5,CP 2727 0,,1968,,
+4,TR4A,CTC 64SOO L,,1966,Jo Placeholder,10004
+5,TR6,CP26OI2 O,,1969,,
+6,TR6,CF1250U,,1973,Alex Specimen,10006
+7,TR4,CTC58211,,1965,Chris Testcase,10007
+8,TR3A,TS 45210 LO,,1959,,
+9,TR3A,T5 61022 L,,1960,,
+10,TR2,TS 4410,,1954,Lee Fictional,10010
+11,TR2,TS 4410 O,,1954,,
+12,TR8,TPAZDV8204667,,1980,,
+13,TR7,ACG12650 F,,1977,Robin Madeup,10013
+14,TR6,CP9999,,1971,,
+15,TR250,CD5110E,,1968,Kim Pretend,10015
+16,TR4,CT 18950,,1968,,
+17,TR6,,,1972,,
+18,TR8,SATPV458XBA407609,,1981,,
+19,TR3B,TCF1204 L,,1962,,
+20,TR7,TPADJ7AA405120,,1981,Ray Invented,10020
 `;

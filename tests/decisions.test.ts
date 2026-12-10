@@ -1,208 +1,89 @@
-import 'fake-indexeddb/auto';
-import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { warnings } from '../src/domain/warnings';
-import { exportBackup, exportCar, importBackup } from '../src/store/backup';
-import { claimCar, confirmClaim, giveVerdict, needsChecking, rejectClaim, rejectionReason, releaseCar, undoDecision, undoVerdict, verdictOn, withdrawClaim } from '../src/store/decisions';
-import { idbStore } from '../src/store/idb';
-import type { Car, Claim, Photo } from '../src/store/types';
+import { acceptCar, carStatus, claimCar, confirmClaim, giveVerdict, inQueue, rejectCar, rejectClaim, rejectionReason, releaseCar, undoCar, undoDecision, verdictOn, withdrawClaim } from '../src/store/decisions';
+import { carEmail } from '../src/store/email';
+import type { Car, Claim } from '../src/store/types';
 
 const base = (over: Partial<Car> = {}): Car => ({
   id: 'a', commission: 'CP2727 O', commissionTyped: 'CP2727 O', registration: '', engine: '', chassis: '',
   paintCode: '', trimCode: '', colour: 'Red', notes: '', claim: null, createdAt: '2026-01-01', updatedAt: '2026-01-01', ...over,
 });
-const who = { name: 'A Member', memberNo: '1', contact: 'a@example.com' };
+const who = { name: 'A Member', memberNo: '1234', contact: '' };
 const oldClaim = (status: Claim['status']): Claim => ({ ...who, status, at: '2026-01-01' });
-const NEWER = '2026-06-01';
 
-const file = (...cars: object[]) => JSON.stringify({ format: 'tr-car-register', version: 1, cars, photos: [] });
-/** Load `theirs` on a device that has `ours`, and return the car it ends up with. */
-async function load(ours: Car, theirs: object): Promise<Car> {
-  globalThis.indexedDB = new IDBFactory();
-  const s = idbStore();
-  await s.saveCar(ours);
-  await importBackup(s, file(theirs));
-  return (await s.cars())[0];
-}
-
-beforeEach(() => {
-  globalThis.indexedDB = new IDBFactory();
-  // Each look at the clock is a second later, so nothing depends on two things happening at once.
-  let t = Date.parse('2026-03-01');
-  vi.useFakeTimers({ toFake: ['Date'], now: t });
-  const real = Date.prototype.toISOString;
-  vi.spyOn(Date.prototype, 'toISOString').mockImplementation(function (this: Date) { vi.setSystemTime(t += 1000); return real.call(this); });
-  return () => { vi.restoreAllMocks(); vi.useRealTimers(); };
-});
-
-describe('claims on import', () => {
-  it('a member’s newer file can’t unconfirm or remove a confirmed claim', async () => {
+describe('claims', () => {
+  it('can be confirmed, rejected or undone', () => {
     const claimed = claimCar(base(), who);
-    const confirmed = confirmClaim(claimed);
-    expect(await load(confirmed, { ...claimed, colour: 'Blue', updatedAt: NEWER })).toMatchObject({ colour: 'Blue', claim: { status: 'confirmed' } });
-    expect(await load(confirmed, { ...withdrawClaim(claimed), updatedAt: NEWER })).toMatchObject({ claim: { status: 'confirmed', name: 'A Member' } });
-    expect((await load(confirmed, { ...base(), claim: null, updatedAt: NEWER })).claim?.status).toBe('confirmed');
-  });
-  it('a decision reaches a member who has edited the car since, and keeps the edit', async () => {
-    const claimed = claimCar(base(), who);
-    const edited = { ...claimed, colour: 'Blue', updatedAt: NEWER };
-    expect(await load(edited, confirmClaim(claimed))).toMatchObject({ colour: 'Blue', claim: { status: 'confirmed' } });
-    const rejected = await load(edited, rejectClaim(claimed, 'The plate is unclear'));
-    expect(rejected).toMatchObject({ colour: 'Blue', claim: { status: 'rejected' } });
+    expect(claimed.claim).toMatchObject({ name: 'A Member', memberNo: '1234', status: 'pending' });
+    expect(confirmClaim(claimed).claim?.status).toBe('confirmed');
+    expect(undoDecision(confirmClaim(claimed)).claim?.status).toBe('pending');
+    const rejected = rejectClaim(claimed, 'The plate is unclear');
     expect(rejectionReason(rejected)).toBe('The plate is unclear');
+    expect(rejectionReason(undoDecision(rejected))).toBe('');
   });
-  it('a rejection isn’t lost when the member’s pending copy is loaded again', async () => {
+  it('can be withdrawn until a registrar decides', () => {
     const claimed = claimCar(base(), who);
-    const after = await load(rejectClaim(claimed, 'No'), { ...claimed, updatedAt: NEWER });
-    expect(rejectionReason(after)).toBe('No');
+    expect(withdrawClaim(claimed).claim).toBeNull();
+    expect(withdrawClaim(confirmClaim(claimed)).claim?.status).toBe('confirmed');
   });
-  it('a withdrawal removes a pending or rejected claim, even under another id', async () => {
-    const claimed = claimCar(base(), who);
-    const gone = withdrawClaim(claimed);
-    expect((await load(claimed, gone)).claim).toBeNull();
-    expect((await load(rejectClaim(claimed, 'No'), gone)).claim).toBeNull();
-    expect((await load(claimed, { ...gone, id: 'z' })).claim).toBeNull();
-    expect((await load(gone, { ...claimed, updatedAt: NEWER })).claim).toBeNull();
+  it('a release removes the old owner’s details, and lets a new one claim', () => {
+    const released = releaseCar(confirmClaim(claimCar(base(), who)));
+    expect(JSON.stringify(released)).not.toContain('A Member');
+    expect(claimCar(released, { ...who, name: 'New Owner' }).claim).toMatchObject({ name: 'New Owner', status: 'pending' });
   });
-  it('undoing a decision carries across, and an old file doesn’t bring it back', async () => {
-    const confirmed = confirmClaim(claimCar(base(), who));
-    const undone = undoDecision(confirmed);
-    expect((await load(confirmed, undone)).claim?.status).toBe('pending');
-    expect((await load(undone, { ...confirmed, updatedAt: NEWER })).claim?.status).toBe('pending');
-    const rejected = rejectClaim(undone, 'No');
-    expect((await load(rejected, undoDecision(rejected))).claim?.status).toBe('pending');
-  });
-  it('a release removes the old owner for good, and lets a new one claim', async () => {
-    const confirmed = confirmClaim(claimCar(base(), who));
-    const released = releaseCar(confirmed);
-    expect(JSON.stringify(released)).not.toContain('a@example.com');
-    expect((await load(confirmed, released)).claim).toBeNull();
-    expect((await load(released, { ...confirmed, updatedAt: NEWER })).claim).toBeNull();
-    const next = rejectClaim(claimCar(released, { ...who, name: 'New Owner' }), 'Not yet');
-    expect((await load(confirmed, next)).claim).toMatchObject({ name: 'New Owner', status: 'rejected' });
-    expect((await load(next, { ...confirmed, updatedAt: NEWER })).claim?.name).toBe('New Owner');
-  });
-  it('a claim after a rejection is a fresh one', async () => {
-    const rejected = rejectClaim(claimCar(base(), who), 'No');
-    expect((await load(rejected, claimCar(rejected, who))).claim?.status).toBe('pending');
-  });
-  it('a claim isn’t lost because the registrar edited their unclaimed copy', async () => {
-    const car = base({ claimLog: [] });
-    expect((await load({ ...car, updatedAt: NEWER }, claimCar(car, who))).claim?.status).toBe('pending');
-    expect((await load(base({ updatedAt: NEWER }), claimCar(base(), who))).claim?.status).toBe('pending');
-  });
-  it('someone else’s claim doesn’t replace a confirmed owner, and is reported', async () => {
-    const s = idbStore();
-    await s.saveCar(confirmClaim(claimCar(base(), who)));
-    const r = await importBackup(s, file({ ...claimCar(base(), { ...who, name: 'B' }), id: 'z', updatedAt: NEWER }));
-    expect(r.claimsLeftOut).toBe(1);
-    expect((await s.cars())[0].claim).toMatchObject({ name: 'A Member', status: 'confirmed' });
-  });
-  it('loading the same file twice changes nothing the second time', async () => {
-    const s = idbStore();
-    const claimed = claimCar(base(), who);
-    await s.saveCar(claimed);
-    const text = file(giveVerdict(rejectClaim(claimed, 'No'), 'genuine', ''));
-    expect(await importBackup(s, text)).toMatchObject({ updated: 1 });
-    expect(await importBackup(s, text)).toMatchObject({ updated: 0, unchanged: 1 });
-  });
-});
-
-describe('old records and files', () => {
-  it('keeps a confirmation made before decisions were logged', async () => {
-    const confirmed = base({ claim: oldClaim('confirmed') });
-    const pending = base({ claim: oldClaim('pending'), updatedAt: NEWER });
-    expect((await load(confirmed, pending)).claim?.status).toBe('confirmed');
-    expect((await load(confirmed, base({ updatedAt: NEWER }))).claim?.status).toBe('confirmed');
-    expect((await load(pending, confirmed)).claim?.status).toBe('confirmed');
-  });
-  it('still carries an old rejection or withdrawal', async () => {
-    expect((await load(base({ claim: oldClaim('pending') }), base({ updatedAt: NEWER }))).claim).toBeNull();
-    expect((await load(base({ updatedAt: NEWER }), base({ claim: oldClaim('pending') }))).claim).toBeNull();
-  });
-  it('can decide on old claims', () => {
+  it('can be decided on old records', () => {
     expect(undoDecision(base({ claim: oldClaim('confirmed') })).claim?.status).toBe('pending');
     expect(releaseCar(base({ claim: oldClaim('confirmed') })).claim).toBeNull();
     expect(confirmClaim(base({ claim: oldClaim('pending') })).claim?.status).toBe('confirmed');
   });
-  it('loads a file without the new fields, or with them set to null', async () => {
-    const s = idbStore();
-    expect(await importBackup(s, file(base(), { ...base({ id: 'b', commission: 'CC50001 L' }), claimLog: null, verdict: null }))).toMatchObject({ added: 2 });
-    expect((await s.cars()).map(verdictOn)).toEqual([null, null]);
-  });
-  it.each([
-    ['a log that isn’t a list', { claimLog: 'x' }],
-    ['an empty log entry', { claimLog: [null] }],
-    ['an unknown decision', { claimLog: [{ claimAt: '1', at: '2', result: 'owned' }] }],
-    ['a reason that isn’t text', { claimLog: [{ claimAt: '1', at: '2', result: 'rejected', reason: {} }] }],
-    ['an unknown verdict', { verdict: { result: 'maybe', note: '', at: '1', commission: 'X' } }],
-    ['a verdict without a note', { verdict: { result: 'genuine', at: '1', commission: 'X' } }],
-    ['a verdict that isn’t a verdict', { verdict: 'genuine' }],
-  ])('refuses %s, and saves nothing', async (_, bad) => {
-    const s = idbStore();
-    await expect(importBackup(s, file(base({ id: 'ok', commission: 'CC50001 L' }), { ...base(), ...bad }))).rejects.toThrow(/decision/);
-    expect(await s.cars()).toEqual([]);
-  });
 });
 
-describe('verdicts', () => {
+describe('accepting and rejecting', () => {
   const odd = base({ commission: 'CP99999', commissionTyped: 'CP99999' });
-  it('takes a genuine number off the list, and undoing puts it back', () => {
-    expect(needsChecking(odd, false)).toBe(true);
-    const genuine = giveVerdict(odd, 'genuine', 'Seen it');
-    expect(needsChecking(genuine, false)).toBe(false);
-    expect(needsChecking(undoVerdict(genuine), false)).toBe(true);
-    expect(needsChecking(giveVerdict(base(), 'wrong', 'It’s CP2728'), true)).toBe(true);
+  it('queues cars until a registrar decides', () => {
+    expect(inQueue(odd)).toBe(true);
+    expect(inQueue(acceptCar(odd))).toBe(false);
+    expect(inQueue(rejectCar(odd, 'No'))).toBe(false);
+    expect(inQueue(undoCar(acceptCar(odd)))).toBe(true);
+    expect(inQueue(claimCar(acceptCar(odd), who))).toBe(true);
+    expect(carStatus({ ...acceptCar(odd), commission: 'CP2727 O' })).toBe('waiting');
   });
-  it('stops applying when the number changes, here or in a newer file', async () => {
-    const genuine = giveVerdict(odd, 'genuine', '');
-    expect(verdictOn({ ...genuine, commission: 'CP2727 O' })).toBeNull();
-    expect((await load(genuine, { ...odd, commission: 'CP2727 O', updatedAt: NEWER })).verdict).toBeUndefined();
-    expect(verdictOn(await load({ ...odd, commission: 'CP2727 O', updatedAt: NEWER }, genuine))).toBeNull();
+  it('accepting confirms a waiting owner, and undoing it undoes both', () => {
+    const accepted = acceptCar(claimCar(odd, who));
+    expect(accepted.claim?.status).toBe('confirmed');
+    expect(undoCar(accepted).claim?.status).toBe('pending');
+    // An owner confirmed earlier stays confirmed.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-03-01') });
+    const earlier = confirmClaim(claimCar(odd, who));
+    vi.setSystemTime(Date.parse('2026-03-02'));
+    expect(undoCar(acceptCar(earlier)).claim?.status).toBe('confirmed');
+    vi.useRealTimers();
+    expect(rejectCar(claimCar(odd, who), 'No').claim?.status).toBe('pending');
   });
-  it('survives a newer file, reaches an edited copy, and can be undone elsewhere', async () => {
-    const genuine = giveVerdict(odd, 'genuine', 'Seen it');
-    expect(verdictOn(await load(genuine, { ...odd, updatedAt: NEWER }))?.note).toBe('Seen it');
-    expect(verdictOn(await load({ ...odd, updatedAt: NEWER }, genuine))?.note).toBe('Seen it');
-    expect(verdictOn(await load(genuine, undoVerdict(genuine)))).toBeNull();
-    expect(verdictOn(await load(undoVerdict(genuine), { ...genuine, updatedAt: NEWER }))).toBeNull();
+  it('a rejected car that’s corrected goes back in the queue', () => {
+    const rejected = rejectCar(odd, 'Wrong colour');
+    expect(verdictOn(rejected)?.note).toBe('Wrong colour');
+    expect(inQueue(undoCar(rejected))).toBe(true);
   });
+  it('ignores verdicts undone on older records', () =>
+    expect(carStatus(base({ verdict: { ...giveVerdict(base(), 'wrong', '').verdict!, result: 'undone' } }))).toBe('waiting'));
 });
 
-describe('sending one car', () => {
-  const photo = (id: string, carId: string): Photo => ({ id, carId, addedAt: id, blob: new Blob(['x'], { type: 'image/jpeg' }) });
-  it('includes that car’s photos and claim, and nothing about any other', async () => {
-    const text = await (await exportCar(claimCar(base(), who), [photo('1', 'a'), photo('2', 'other')])).text();
-    const s = idbStore();
-    expect(await importBackup(s, text)).toEqual({ added: 1, updated: 0, unchanged: 0, photos: 1 });
-    expect(await s.cars()).toMatchObject([{ id: 'a', claim: { name: 'A Member', status: 'pending' } }]);
-    expect(text).not.toContain('other');
+describe('emails', () => {
+  const read = (link: string) => new URL(link).searchParams.get('body')!;
+  it('describes the car and what was decided', () => {
+    const body = read(carEmail(rejectCar(base({ registration: 'OVC 120G', notes: 'Red & white, 100% original' }), 'Photo please')));
+    for (const text of ['1968 TR5 CP2727 O', 'Rejected', 'Photo please', 'OVC 120G', 'Red & white, 100% original']) expect(body).toContain(text);
   });
-  it('leaves out why an earlier claim was rejected', async () => {
-    const again = claimCar(rejectClaim(claimCar(base(), who), 'private reason'), { ...who, name: 'B' });
-    expect(await (await exportCar(again, [])).text()).not.toContain('private reason');
-    expect(await (await exportCar(rejectClaim(again, 'current reason'), [])).text()).toContain('current reason');
+  it('only names the owner for registrars', () => {
+    const car = claimCar(base(), who);
+    expect(carEmail(car)).not.toMatch(/Member|1234/);
+    expect(read(carEmail(car, true))).toContain('A Member, member 1234');
   });
-  it('goes there and back', async () => {
-    const member = idbStore();
-    await member.saveAll([claimCar(base(), who)], [photo('1', 'a')]);
-    const sent = await (await exportCar((await member.cars())[0], await member.photos('a'))).text();
-    const memberDb = globalThis.indexedDB;
-
-    globalThis.indexedDB = new IDBFactory();
-    const registrar = idbStore();
-    await registrar.saveCar(base({ id: 'r', commission: 'CP2727' }));
-    await importBackup(registrar, sent);
-    const [car] = await registrar.cars();
-    expect(await registrar.photos(car.id)).toHaveLength(1);
-    await registrar.saveCar(giveVerdict(confirmClaim(car), 'genuine', 'Fine'));
-    const reply = await (await exportBackup(registrar)).text();
-
-    globalThis.indexedDB = memberDb;
-    await importBackup(member, reply);
-    const cars = await member.cars();
-    expect(cars).toMatchObject([{ id: 'a', claim: { status: 'confirmed' } }]);
-    expect(await member.photos()).toHaveLength(1);
+  it('stays short enough for email apps', () => {
+    const link = carEmail(base({ notes: '🚗\n'.repeat(900) }));
+    expect(link.length).toBeLessThanOrEqual(1900);
+    expect(read(link)).toMatch(/…$/);
   });
 });
 

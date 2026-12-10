@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFile, parseCsv, writeCsv } from '../src/domain/csv';
-import { checkList, correctedRows, guessColumns, hasHeadings, readModel, readYear, SAMPLE, type IssueKind } from '../src/domain/listCheck';
+import { checkList, correctedRows, guessColumns, guessExtras, hasHeadings, readModel, readYear, SAMPLE, type IssueKind } from '../src/domain/listCheck';
 import { readCommission } from '../src/domain/commission';
 import { explain } from '../src/domain/explain';
+import { carStatus } from '../src/store/decisions';
+import { planImport } from '../src/store/listImport';
 import { samples } from '../src/domain/expect';
 
 const C = { number: 0, model: 1, year: 2 };
@@ -89,6 +91,30 @@ describe('checking a list', () => {
     const t = performance.now();
     expect(check(...rows)).toHaveLength(10_000);
     expect(performance.now() - t).toBeLessThan(5000);
+  });
+});
+
+describe('importing a list', () => {
+  const rows = parseCsv(SAMPLE).rows;
+  const extras = guessExtras(rows, true);
+  const checks = checkList(rows, guessColumns(rows, true), true);
+  it('finds the owner columns', () => expect(extras).toEqual({ owner: 5, memberNo: 6, registration: 3, engine: -1, colour: -1 }));
+  it('accepts good rows, queues doubtful ones, and leaves out repeats', () => {
+    const plan = planImport('list.csv', rows, extras, checks, new Map(), []);
+    const number = (n: string) => [...plan.accepted, ...plan.waiting].filter((c) => c.commission === n);
+    expect(plan.accepted.every((c) => carStatus(c) === 'accepted')).toBe(true);
+    expect(plan.waiting.every((c) => carStatus(c) === 'waiting')).toBe(true);
+    expect(plan.accepted.find((c) => c.commission === 'CP1840')?.claim).toMatchObject({ name: 'Sam Sample', memberNo: '10002', status: 'confirmed' });
+    expect(number('CP2727 O')).toHaveLength(1);
+    expect(plan.noNumber).toBe(1);
+    expect(plan.accepted.length + plan.waiting.length + plan.repeats + plan.noNumber).toBe(20);
+    const again = planImport('list.csv', rows, extras, checks, new Map(), [...plan.accepted, ...plan.waiting]);
+    expect([again.accepted.length, again.waiting.length]).toEqual([0, 0]);
+  });
+  it('accepts a row once its typo is corrected, and keeps what was typed', () => {
+    const typo = checks.find((c) => c.typed === 'CTC 64SOO L')!;
+    const plan = planImport('list.csv', rows, extras, [typo], new Map([[typo.index, typo.suggestions[0]]]), []);
+    expect(plan.accepted).toMatchObject([{ commission: typo.suggestions[0], commissionTyped: 'CTC 64SOO L' }]);
   });
 });
 

@@ -22,24 +22,23 @@ Pushing to `main` tests, builds and deploys to GitHub Pages.
 | `src/domain/commission.ts` | Reads commission numbers and VINs, and fixes lookalikes (O/0, L/I/1, S/5, B/8, Z/2, G/6) |
 | `src/domain/paint.ts` | Paint and trim codes |
 | `src/domain/registration.ts` | UK numberplate formats. Suggests corrections, never applies them |
-| `src/store/` | Storage, search and register files |
+| `src/store/` | Storage, search, registrars' decisions and emails |
 | `src/ui/` | Screens (Preact) |
 
 ## Storage
 
-Records and photos are in the browser's IndexedDB, so **each device has its own register**. Register files move
-records between devices: a member can send one car to a registrar, who decides and sends a file back. There is no
-sign-in, so claims, decisions and the registrar pages are not protected: anyone could edit a file to say a claim
-was confirmed. That needs a server.
+The prototype behaves as if members and registrars share one database. That database is really the browser's IndexedDB,
+so nobody elsewhere sees it. There is no sign-in, so owners' details and the registrar pages are not protected.
 
-When a file is loaded, the newer copy of each car supplies its details. Claims and registrars' decisions have their
-own dates and are merged separately, in `src/store/decisions.ts`.
+Every car waits for a registrar to accept or reject it, on the registrars' pages. Registrars can also import cars from a
+CSV file: those with no problems are accepted straight away, and the rest wait for review. Changing a car's number, or
+correcting a rejected car, sends it back to the queue.
 
 The screens only use the `RegisterStore` interface in `src/store/types.ts`. To go online, write another
 implementation and change the one line in `src/ui/context.ts`. Sign-in and access rules have to be enforced
 by that backend. GitHub Pages can still host the app.
 
-Never commit real register files here: this repository is public and they contain members' contact details.
+Never commit real lists of cars here: this repository is public and they contain members' details.
 
 ## Known gaps in the decoding data
 

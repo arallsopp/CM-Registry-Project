@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
 import { About } from './About';
-import { ListCheck } from './ListCheck';
 import { Lookup } from './Lookup';
 import { CarPage } from './CarPage';
 import { CarForm } from './CarForm';
@@ -21,8 +20,8 @@ function Screen({ path }: { path: string }) {
   if (page === 'add') return <CarForm key={path} commission={params.get('n') ?? ''} registration={params.get('r') ?? ''} />;
   if (page === 'number') return <Expect key={path} params={params} />;
   if (page === 'about') return <About />;
-  if (page === 'check') return <ListCheck />;
-  if (page === 'registrar') return <Registrar />;
+  if (page === 'check') return <Registrar tab="import" params={params} />; // its old address
+  if (page === 'registrar') return <Registrar tab={arg ?? ''} params={params} />;
   if (page === 'review' && arg) return <Review key={arg} id={arg} />;
   return <Lookup key={path} initial={params.get('q') ?? ''} />;
 }
@@ -51,7 +50,7 @@ export function App() {
         <Screen key={visit} path={path} /></main>
       <footer class="foot">
         <div class="wrap">
-          <p>Trial version, made by a member with guidance from Chris M. This is not an official service. Records are saved on this device, and nobody else sees them unless you send or save a file.</p>
+          <p>Trial version, made by a member with guidance from Chris M. This is not an official service. It works like a shared register, but everything you add stays in this browser.</p>
           <p><a href="#/about">About this app</a></p>
         </div>
       </footer>

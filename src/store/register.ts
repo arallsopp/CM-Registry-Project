@@ -21,6 +21,20 @@ export function search(cars: Car[], query: string): Car[] {
   return cars.map((c) => [score(c), c] as const).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, c]) => c);
 }
 
+/** For registrars: numbers as above, then every word anywhere in the car's other details or its owner's. */
+export function searchRegister(cars: Car[], query: string): Car[] {
+  const byNumber = search(cars, query);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const found = new Set(byNumber);
+  const byText = cars.filter((c) => {
+    if (found.has(c)) return false;
+    const text = [c.commission, c.registration, readCommission(c.commission).best?.model, c.colour, c.notes, c.claim?.name, c.claim?.memberNo, c.claim?.contact].join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  return [...byNumber, ...byText];
+}
+
 export function findDuplicate(cars: Car[], commission: string, exceptId?: string): Car | null {
   const id = identityOf(commission);
   return cars.find((c) => c.id !== exceptId && identityOf(c.commission) === id) ?? null;

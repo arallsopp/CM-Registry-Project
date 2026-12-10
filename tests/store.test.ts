@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { exportBackup, importBackup } from '../src/store/backup';
 import { idbStore } from '../src/store/idb';
-import { findDuplicate, search } from '../src/store/register';
+import { findDuplicate, search, searchRegister } from '../src/store/register';
 import type { Car } from '../src/store/types';
 
 const car = (over: Partial<Car> = {}): Car => ({
@@ -20,6 +19,13 @@ describe('search', () => {
     expect(search(cars, 'CP2728')).toEqual([]);
     expect(search(cars, '')).toEqual([]);
   });
+  it('lets registrars search by owner, membership number, model or colour', () => {
+    const owned = [car({ claim: { name: 'Pat Example', memberNo: '10001', contact: '', status: 'pending', at: '1' } }), car({ id: 'b', commission: 'CC50001 L', registration: '', engine: '', colour: 'Blue' })];
+    const ids = (q: string) => searchRegister(owned, q).map((c) => c.id);
+    expect(['pat', '10001', 'TR5 red', 'CP2727'].map(ids)).toEqual([['a'], ['a'], ['a'], ['a']]);
+    expect(ids('TR6')).toEqual(['b']);
+    expect(ids('pat blue')).toEqual([]);
+  });
   it('treats a missing suffix as the same car', () => {
     expect(findDuplicate(cars, 'CP2727')?.id).toBe('a');
     expect(findDuplicate(cars, 'CP2727', 'a')).toBeNull();
@@ -34,40 +40,5 @@ describe('storage', () => {
     await s.deleteCar('a');
     expect((await s.cars()).map((c) => c.id)).toEqual(['b']);
     expect((await s.photos()).map((p) => p.id)).toEqual(['3']);
-  });
-});
-
-describe('register files', () => {
-  it('round-trips to an empty device', async () => {
-    const one = idbStore();
-    const claim = { name: 'A', memberNo: '', contact: 'x', status: 'pending' as const, at: '2026' };
-    await one.saveAll([car({ claim })], [{ id: 'p', carId: 'a', blob: new Blob([new Uint8Array([1, 2, 255])], { type: 'image/jpeg' }), addedAt: '1' }]);
-    const text = await (await exportBackup(one)).text();
-    globalThis.indexedDB = new IDBFactory();
-    const two = idbStore();
-    expect(await importBackup(two, text)).toEqual({ added: 1, updated: 0, unchanged: 0, photos: 1 });
-    expect(await two.cars()).toEqual([car({ claim })]);
-    expect(await importBackup(two, text)).toEqual({ added: 0, updated: 0, unchanged: 1, photos: 0 });
-  });
-  it('merges the same car recorded under two ids, keeping the newer', async () => {
-    const s = idbStore();
-    await s.saveCar(car());
-    const file = { format: 'tr-car-register', version: 1, cars: [car({ id: 'z', commission: 'CP2727', colour: 'Blue', updatedAt: '2026-02-01' })], photos: [] };
-    expect((await importBackup(s, JSON.stringify(file))).updated).toBe(1);
-    expect(await s.cars()).toMatchObject([{ id: 'a', colour: 'Blue' }]);
-  });
-  it('carries a rejected claim across devices', async () => {
-    const s = idbStore();
-    await s.saveCar(car({ claim: { name: 'A', memberNo: '', contact: 'x', status: 'pending', at: '1' } }));
-    const file = { format: 'tr-car-register', version: 1, cars: [car({ updatedAt: '2026-02-01' })], photos: [] };
-    await importBackup(s, JSON.stringify(file));
-    expect((await s.cars())[0].claim).toBeNull();
-  });
-  it('changes nothing if any part of the file is bad', async () => {
-    const s = idbStore();
-    const file = { format: 'tr-car-register', version: 1, cars: [car()], photos: [{ id: 'p', carId: 'a', addedAt: '1', data: 'data:text/html;base64,AAAA' }] };
-    await expect(importBackup(s, JSON.stringify(file))).rejects.toThrow(/photo/);
-    await expect(importBackup(s, 'nope')).rejects.toThrow();
-    expect(await s.cars()).toEqual([]);
   });
 });

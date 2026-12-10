@@ -15,9 +15,9 @@ export interface Car {
   colour: string;
   notes: string;
   claim: Claim | null;
-  /** What has happened to each claim, so copies on different devices can be put together. Missing on older records. */
+  /** The latest thing to happen to each claim. Missing on older records. */
   claimLog?: ClaimEvent[];
-  /** A registrar's opinion of the number. Read it with `verdictOn`, which checks that it still applies. */
+  /** Whether a registrar accepts the car. Read it with `verdictOn`, which checks that it still applies. */
   verdict?: Verdict;
   createdAt: string;
   updatedAt: string;
@@ -27,7 +27,7 @@ export type ClaimResult = 'confirmed' | 'rejected' | 'pending' | 'released' | 'w
 /** `claimAt` is the `at` of the claim it's about. */
 export interface ClaimEvent { claimAt: string; result: ClaimResult; at: string; reason?: string }
 
-/** `commission` is the number it's about. `undone` is kept so that undoing it carries to other devices. */
+/** `genuine` accepts the car and `wrong` rejects it. `commission` is the number the car had. `undone` is only on older records. */
 export interface Verdict { result: 'genuine' | 'wrong' | 'undone'; note: string; at: string; commission: string }
 
 export interface Photo { id: string; carId: string; blob: Blob; addedAt: string }

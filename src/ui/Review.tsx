@@ -1,43 +1,50 @@
 import { useEffect, useState } from 'preact/hooks';
 import { readCommission } from '../domain/commission';
 import { warnings } from '../domain/warnings';
-import { confirmClaim, decidedAt, giveVerdict, rejectClaim, rejectionReason, releaseCar, undoDecision, undoVerdict, verdictOn } from '../store/decisions';
+import { acceptCar, confirmClaim, decidedAt, inQueue, rejectCar, rejectClaim, rejectionReason, releaseCar, undoCar, undoDecision, verdictOn } from '../store/decisions';
+import { carEmail } from '../store/email';
 import { findDuplicate } from '../store/register';
 import type { Car, Photo } from '../store/types';
 import { BlobImage } from './BlobImage';
 import { CarDetails } from './CarDetails';
-import { errorText, store } from './context';
+import { errorText, samePhotos, store } from './context';
 import { longDate } from './dates';
 import { Plate } from './Plate';
-import { SendCar } from './SendCar';
+import { SignInNote } from './SignInNote';
+import { useRefresh } from './useRefresh';
 import { VerdictText } from './VerdictText';
 
 /** Everything a registrar needs to decide about one car. */
 export function Review({ id }: { id: string }) {
   const [car, setCar] = useState<Car | null | undefined>(undefined);
   const [twin, setTwin] = useState<Car | null>(null);
+  const [others, setOthers] = useState<Car[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  const load = () => {
     Promise.all([store.cars(), store.photos(id)]).then(([cars, p]) => {
       const found = cars.find((c) => c.id === id) ?? null;
       setCar(found);
       setTwin(found && findDuplicate(cars, found.commission, id));
-      setPhotos(p);
+      setOthers(cars.filter((c) => c.id !== id && inQueue(c)).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)));
+      setPhotos(samePhotos(p));
     }, (e) => { setCar(null); setError(errorText(e)); });
-  }, [id]);
+  };
+  useEffect(load, [id]);
+  useRefresh(load);
 
   if (car === undefined) return null;
-  if (!car) return <p>{error || 'That car isn’t on this device.'} <a href="#/registrar">Back to registrars</a></p>;
+  if (!car) return <p>{error || 'That car isn’t on the register.'} <a href="#/registrar">Back to registrars</a></p>;
 
   /** Decide on the car as it's saved now, in case it has changed since this screen opened. */
   const decide = async (change: (c: Car) => Car) => {
     setError('');
     try {
       const saved = await store.car(id);
-      if (!saved) throw new Error('That car isn’t on this device any more.');
-      const stale = saved.claim?.at !== car.claim?.at || saved.claim?.status !== car.claim?.status || saved.commission !== car.commission;
+      if (!saved) throw new Error('That car isn’t on the register any more.');
+      const stale = saved.claim?.at !== car.claim?.at || saved.claim?.status !== car.claim?.status
+        || saved.updatedAt !== car.updatedAt || saved.verdict?.at !== car.verdict?.at;
       if (stale) { setCar(saved); throw new Error('This car has changed since you opened it. Check it again, then decide.'); }
       const next = change(saved);
       await store.saveCar(next);
@@ -48,7 +55,9 @@ export function Review({ id }: { id: string }) {
   const decoded = readCommission(car.commission).best;
   const verdict = verdictOn(car);
   const worries = warnings(car);
-  if (twin) worries.unshift(`Another car on this device has the same number: ${twin.commission}.`);
+  if (twin) worries.unshift(`Another car on the register has the same number: ${twin.commission}.`);
+  if (!car.claim) worries.push('Nobody has given their details as the owner.');
+  else if (!car.claim.memberNo) worries.push('The owner didn’t give a membership number.');
   if (photos.length === 0) worries.push('There are no photos to check the number against.');
 
   return (
@@ -57,7 +66,7 @@ export function Review({ id }: { id: string }) {
         <h1>Review {car.commission}</h1>
         <a href="#/registrar">Back to registrars</a>
       </div>
-      <p class="note">There’s no sign-in yet, so anyone using this device can see this page, including the claimant’s details.</p>
+      <SignInNote />
       {error && <p class="error" role="alert">{error}</p>}
 
       {photos.length > 0 && (
@@ -76,48 +85,59 @@ export function Review({ id }: { id: string }) {
       {decoded ? <Plate decoded={decoded} verdict={verdict} /> : <p class="note">We can’t decode <b>{car.commission}</b>.</p>}
       <dl class="details"><div><dt>Originally typed as</dt><dd class="typed">{car.commissionTyped}</dd></div></dl>
       <CarDetails car={car} />
-      <p class="then"><a href={`#/car/${id}`}>Open the car’s page</a></p>
+      <p class="actions then"><a href={`#/car/${id}`}>Open the car’s page</a><a href={`#/edit/${id}`}>Edit details</a><a href={carEmail(car, true)}>Send this as an email</a></p>
 
       <section class="block">
-        <h2>Is the number right?</h2>
-        {verdict ? (
-          <><VerdictText verdict={verdict} /><button class="button quiet" onClick={() => decide(undoVerdict)}>Undo this verdict</button></>
-        ) : <VerdictForm onGive={(result, note) => decide((c) => giveVerdict(c, result, note))} />}
-      </section>
-
-      <section class="block">
-        <h2>Is this the owner?</h2>
+        <h2>Owner</h2>
         {car.claim ? <ClaimReview key={`${car.claim.at} ${car.claim.status}`} car={car} decide={decide} /> : <p>Nobody has claimed this car.</p>}
       </section>
 
       <section class="block">
-        <h2>Tell the member</h2>
-        <p>What you decide is saved on this device only. The member won’t see it unless you send them a file, and they load it.</p>
-        <SendCar car={car} photos={photos} to="member" />
+        <h2>Accept or reject this car</h2>
+        {verdict ? (
+          <>
+            <div class={verdict.result === 'genuine' ? 'note fits' : 'note differs'}><VerdictText verdict={verdict} /></div>
+            <div class="actions">
+              {others.length > 0 && <a class="button" href={`#/review/${others[0].id}`}>Review the next car ({others.length} waiting)</a>}
+              <button class="button quiet" onClick={() => decide(undoCar)}>Undo this decision</button>
+            </div>
+          </>
+        ) : <DecisionForm owner={car.claim?.status === 'pending' ? car.claim.name : ''} onAccept={() => decide(acceptCar)} onReject={(reason) => decide((c) => rejectCar(c, reason))} />}
       </section>
+
     </article>
   );
 }
 
-function VerdictForm({ onGive }: { onGive: (result: 'genuine' | 'wrong', note: string) => void }) {
-  const [note, setNote] = useState('');
+function DecisionForm({ owner, onAccept, onReject }: { owner: string; onAccept: () => void; onReject: (reason: string) => void }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  if (!rejecting) {
+    return (
+      <>
+        <p>Accepting adds this car to the register{owner && <> and confirms <b>{owner}</b> as its owner</>}.</p>
+        <div class="actions">
+          <button class="button" onClick={onAccept}>Accept this car</button>
+          <button class="button quiet" onClick={() => setRejecting(true)}>Reject this car</button>
+        </div>
+      </>
+    );
+  }
   return (
-    <form class="form" noValidate onSubmit={(e) => e.preventDefault()}>
+    <form class="form" noValidate onSubmit={(e) => {
+      e.preventDefault();
+      if (reason.trim()) { onReject(reason.trim()); return; }
+      setError('Say why you’re rejecting the car.');
+      document.getElementById('car-reason')?.focus();
+    }}>
       <div class="field">
-        <label for="verdict-note">Note</label>
-        <textarea id="verdict-note" rows={2} value={note} aria-describedby="verdict-hint" onInput={(e) => setNote(e.currentTarget.value)} />
-        <p class="hint" id="verdict-hint">Optional if it’s genuine. If not, say what to correct. It appears on the car’s page.</p>
+        <label for="car-reason">Why are you rejecting it?</label>
+        <textarea id="car-reason" rows={3} value={reason} aria-describedby="car-reason-hint" onInput={(e) => setReason(e.currentTarget.value)} />
+        <p class="hint" id="car-reason-hint">Say what to correct. This appears on the car’s page, so leave out anyone’s contact details.</p>
       </div>
       {error && <p class="error" role="alert">{error}</p>}
-      <div class="actions">
-        <button type="button" class="button" onClick={() => onGive('genuine', note.trim())}>Checked, it’s genuine</button>
-        <button type="button" class="button quiet" onClick={() => {
-          if (note.trim()) { onGive('wrong', note.trim()); return; }
-          setError('Add a note saying what needs correcting.');
-          document.getElementById('verdict-note')?.focus();
-        }}>Needs correcting</button>
-      </div>
+      <div class="actions"><button class="button danger">Reject this car</button><button type="button" class="link" onClick={() => { setRejecting(false); setError(''); }}>Cancel</button></div>
     </form>
   );
 }
@@ -135,7 +155,7 @@ function ClaimReview({ car, decide }: { car: Car; decide: (change: (c: Car) => C
       <dl class="details">
         <div><dt>Claimed by</dt><dd>{claim.name}</dd></div>
         <div><dt>Membership number</dt><dd>{claim.memberNo || 'Not given'}</dd></div>
-        <div><dt>Email or phone</dt><dd>{claim.contact}</dd></div>
+        {claim.contact && <div><dt>Email or phone</dt><dd>{claim.contact}</dd></div>}
         {longDate(claim.at) && <div><dt>Claimed on</dt><dd>{longDate(claim.at)}</dd></div>}
       </dl>
 

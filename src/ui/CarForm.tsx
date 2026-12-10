@@ -4,10 +4,11 @@ import { readNearMiss } from '../domain/nearMiss';
 import { readPaint, readTrim } from '../domain/paint';
 import { readRegistration } from '../domain/registration';
 import { preparePhoto } from '../photo';
-import { verdictOn } from '../store/decisions';
+import { carStatus, claimCar, undoCar, verdictOn } from '../store/decisions';
 import { findDuplicate } from '../store/register';
 import type { Car, CarDetails } from '../store/types';
 import { newId } from '../id';
+import { AboutYou, readAboutYou, type Owner } from './AboutYou';
 import { BlobImage } from './BlobImage';
 import { errorText, go, store } from './context';
 import { NearMissNote } from './NearMissNote';
@@ -71,6 +72,12 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
     if (saving || adding) return;
     setError('');
     if (!v.commission.trim()) { setError('Enter the commission number or VIN. It’s how the register tells cars apart.'); document.getElementById('commission')?.focus(); return; }
+    let owner: Owner | null = null;
+    if (!id) {
+      const r = readAboutYou(e.currentTarget as HTMLFormElement);
+      if (r.problem !== undefined) { setError(r.problem); return; }
+      owner = r.owner;
+    }
     setSaving(true);
     try {
       const cars = await store.cars();
@@ -79,8 +86,10 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
       const now = new Date().toISOString();
       const trimmed = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])) as Values;
       const changedNumber = trimmed.commission !== existing?.commission;
-      const latest = cars.find((c) => c.id === id) ?? existing;
-      const car: Car = {
+      const saved = cars.find((c) => c.id === id) ?? existing;
+      // Correcting a rejected car asks a registrar to look again.
+      const latest = saved && carStatus(saved) === 'rejected' ? undoCar(saved) : saved;
+      let car: Car = {
         ...trimmed,
         commission: reading.best?.canonical ?? trimmed.commission.toUpperCase(),
         commissionTyped: existing && !changedNumber ? existing.commissionTyped : trimmed.commission,
@@ -95,8 +104,8 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
-      const verdict = latest && verdictOn(latest);
-      if (verdict?.commission === car.commission) car.verdict = verdict; // Changing the number clears it.
+      if (latest?.verdict?.commission === car.commission) car.verdict = latest.verdict; // Changing the number clears it.
+      if (owner) car = claimCar(car, owner);
       // Spaced a millisecond apart, so they stay in the order they were chosen.
       await store.saveAll([car], photos.map((p, i) => ({ ...p, carId: car.id, addedAt: new Date(Date.parse(now) + i).toISOString() })));
       // Ask the browser not to clear the register when the device runs low on space.
@@ -106,7 +115,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
   };
 
   if (loading) return null;
-  if (id && !existing) return <p>{error || 'That car isn’t on this device.'} <a href="#/">Back to search</a></p>;
+  if (id && !existing) return <p>{error || 'That car isn’t on the register.'} <a href="#/">Back to search</a></p>;
 
   return (
     <form class="form" onSubmit={save} noValidate>
@@ -143,7 +152,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
               {adding ? 'Adding…' : photos.length ? 'Add more photos' : 'Add photos'}
             </label>
           </section>
-          <p class="hint" id="photos-hint">One of the plate is the most useful. They’re saved on this device only.</p>
+          <p class="hint" id="photos-hint">One of the plate is the most useful.</p>
         </div>
       )}
 
@@ -164,6 +173,14 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         <label for="notes">Notes</label>
         <textarea id="notes" rows={4} value={v.notes} onInput={(e) => set('notes', e.currentTarget.value)} />
       </div>
+
+      {!id && (
+        <section class="block">
+          <h2>About you</h2>
+          <p>A registrar uses these details to check that the car is yours. They don’t appear on the car’s page.</p>
+          <AboutYou />
+        </section>
+      )}
 
       <div role="alert">
         {error && <p class="error">{error}</p>}

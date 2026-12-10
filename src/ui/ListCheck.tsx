@@ -1,23 +1,27 @@
 import { useMemo, useState } from 'preact/hooks';
 import { decodeFile, parseCsv, writeCsv, type Table } from '../domain/csv';
-import { checkList, correctedRows, guessColumns, hasHeadings, ISSUES, SAMPLE, type Columns, type IssueKind, type RowCheck } from '../domain/listCheck';
+import { checkList, correctedRows, guessColumns, guessExtras, hasHeadings, ISSUES, SAMPLE, type Columns, type Extras, type IssueKind, type RowCheck } from '../domain/listCheck';
 import { download } from '../download';
-import { errorText } from './context';
+import { planImport } from '../store/listImport';
+import type { Car } from '../store/types';
+import { errorText, store } from './context';
 
 interface Work {
   name: string;
   table: Table;
   headings: boolean;
   cols: Columns;
+  extras: Extras;
   accepted: Map<number, string>;
 }
-/** Kept in memory only, so looking at another page doesn't lose someone's decisions. Never saved. */
+/** Kept in memory only, so looking at another page doesn't lose someone's decisions. */
 let kept: Work | null = null;
 
 const PAGE = 50;
 const MAX_BYTES = 20_000_000;
 
-export function ListCheck() {
+/** Check a spreadsheet, then add its cars to the register. */
+export function ListCheck({ cars, onImported }: { cars: Car[]; onImported: () => Promise<void> }) {
   const [work, setWorkState] = useState<Work | null>(kept);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<IssueKind | 'all'>('all');
@@ -30,7 +34,7 @@ export function ListCheck() {
     const headings = hasHeadings(table.rows);
     setFilter('all');
     setLimit(PAGE);
-    setWork({ name, table, headings, cols: guessColumns(table.rows, headings), accepted: new Map() });
+    setWork({ name, table, headings, cols: guessColumns(table.rows, headings), extras: guessExtras(table.rows, headings), accepted: new Map() });
   };
   const choose = async (file: File) => {
     setError('');
@@ -48,8 +52,8 @@ export function ListCheck() {
 
   return (
     <>
-      <h1>Check a spreadsheet</h1>
-      <p>Find typing slips, duplicates and numbers that don’t suit the car. Your file stays on this device: nothing is uploaded or saved.</p>
+      <h2>Import from a CSV file</h2>
+      <p>Choose a list you already keep. We’ll look for typing slips, duplicates and numbers that don’t suit the car, then you can add the cars to the register.</p>
       <div class="actions">
         <label class="button">{work ? 'Choose another CSV file' : 'Choose a CSV file'}
           <input class="unseen" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" onChange={(e) => {
@@ -67,7 +71,9 @@ export function ListCheck() {
       {work && checks.length > 0 && (
         <Results work={work} checks={checks} filter={filter} limit={limit}
           onFilter={(f) => { setFilter(f); setLimit(PAGE); }} onMore={() => setLimit(limit + PAGE)}
-          onAccept={(accepted) => setWork({ ...work, accepted })} />
+          onAccept={(accepted) => setWork({ ...work, accepted })}>
+          <AddCars key={work.name} work={work} checks={checks} cars={cars} onImported={onImported} />
+        </Results>
       )}
     </>
   );
@@ -77,13 +83,21 @@ function Setup({ work, onChange }: { work: Work; onChange: (w: Work) => void }) 
   const { rows } = work.table;
   const width = Math.max(...rows.slice(0, 100).map((r) => r.length));
   const names = Array.from({ length: width }, (_, i) => (work.headings && rows[0][i]?.trim()) || `Column ${i + 1}`);
+  const options = (none: string) => [<option key="none" value="-1">{none}</option>, ...names.map((n, i) => <option key={i} value={String(i)}>{n}</option>)];
+  const pickExtra = (key: keyof Extras, label: string) => (
+    <div class="field">
+      <label for={`col-${key}`}>{label}</label>
+      <select id={`col-${key}`} value={String(work.extras[key])} onChange={(e) => onChange({ ...work, extras: { ...work.extras, [key]: Number(e.currentTarget.value) } })}>
+        {options('Not in this list')}
+      </select>
+    </div>
+  );
   const pick = (key: keyof Columns, label: string, none: string) => (
     <div class="field">
       <label for={`col-${key}`}>{label}</label>
       <select id={`col-${key}`} value={String(work.cols[key])}
         onChange={(e) => onChange({ ...work, cols: { ...work.cols, [key]: Number(e.currentTarget.value) }, accepted: new Map() })}>
-        <option value="-1">{none}</option>
-        {names.map((n, i) => <option key={i} value={String(i)}>{n}</option>)}
+        {options(none)}
       </select>
     </div>
   );
@@ -94,6 +108,11 @@ function Setup({ work, onChange }: { work: Work; onChange: (w: Work) => void }) 
         {pick('number', 'Commission number or VIN', 'Choose a column')}
         {pick('model', 'Model', 'Not in this list')}
         {pick('year', 'Year', 'Not in this list')}
+        {pickExtra('owner', 'Owner’s name')}
+        {pickExtra('memberNo', 'Membership number')}
+        {pickExtra('registration', 'Numberplate')}
+        {pickExtra('engine', 'Engine number')}
+        {pickExtra('colour', 'Colour')}
       </div>
       <label class="tick">
         <input type="checkbox" checked={work.headings} onChange={(e) => onChange({ ...work, headings: e.currentTarget.checked, accepted: new Map() })} />
@@ -103,11 +122,50 @@ function Setup({ work, onChange }: { work: Work; onChange: (w: Work) => void }) 
   );
 }
 
+function AddCars({ work, checks, cars, onImported }: { work: Work; checks: RowCheck[]; cars: Car[]; onImported: () => Promise<void> }) {
+  const [done, setDone] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const plan = useMemo(() => planImport(work.name, work.table.rows, work.extras, checks, work.accepted, cars), [work, checks, cars]);
+  const total = plan.accepted.length + plan.waiting.length;
+  const n = (x: number, one: string) => `${x} ${one}${x === 1 ? '' : 's'}`;
+
+  const add = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      await store.saveAll([...plan.accepted, ...plan.waiting], []);
+      await onImported();
+      setDone(`${n(total, 'car')} added: ${plan.accepted.length} accepted, ${plan.waiting.length} waiting for review.`);
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+
+  return (
+    <div class="import">
+      <h3>Add to the register</h3>
+      {done && <p class="note fits" role="status">{done} <a href="#/registrar">Review cars</a></p>}
+      {total > 0 ? (
+        <>
+          <ul class="plain">
+            {plan.accepted.length > 0 && <li>{n(plan.accepted.length, 'car')} with no problems will be accepted, and any owner listed will be confirmed.</li>}
+            {plan.waiting.length > 0 && <li>{n(plan.waiting.length, 'car')} with something to check will wait for review.</li>}
+            {plan.repeats > 0 && <li>{n(plan.repeats, 'row')} will be left out, as the car is already on the register or earlier in the list.</li>}
+            {plan.noNumber > 0 && <li>{n(plan.noNumber, 'row')} without a number will be left out.</li>}
+          </ul>
+          <button class="button then" onClick={add} disabled={busy}>Add {n(total, 'car')}</button>
+        </>
+      ) : !done && <p>There’s nothing new to add. Every car here is already on the register, or has no number.</p>}
+      {error && <p class="error then" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 interface ResultsProps {
+  children: preact.ComponentChildren;
   work: Work; checks: RowCheck[]; filter: IssueKind | 'all'; limit: number;
   onFilter: (f: IssueKind | 'all') => void; onMore: () => void; onAccept: (m: Map<number, string>) => void;
 }
-function Results({ work, checks, filter, limit, onFilter, onMore, onAccept }: ResultsProps) {
+function Results({ work, checks, filter, limit, onFilter, onMore, onAccept, children }: ResultsProps) {
   const problems = checks.filter((c) => c.issues.length);
   const count = (k: IssueKind) => problems.filter((c) => c.issues.some((i) => i.kind === k)).length;
   const kinds = (Object.keys(ISSUES) as IssueKind[]).filter((k) => count(k) > 0);
@@ -142,9 +200,10 @@ function Results({ work, checks, filter, limit, onFilter, onMore, onAccept }: Re
             Accept all {easy.length} likely typos
           </button>
         )}
-        <button class="button" onClick={save}>Download checked copy</button>
+        <button class="button quiet" onClick={save}>Download checked copy</button>
         <span class="sub" role="status">{work.accepted.size ? `${n(work.accepted.size, 'correction')} accepted` : ''}</span>
       </div>
+      {children}
       <ul class="rows">
         {shown.slice(0, limit).map((c) => {
           const fix = work.accepted.get(c.index);
