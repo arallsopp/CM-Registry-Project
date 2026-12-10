@@ -5,6 +5,7 @@ import { Lookup } from './Lookup';
 import { CarPage } from './CarPage';
 import { CarForm } from './CarForm';
 import { Expect } from './Expect';
+import { Menu } from './Menu';
 import { Registrar } from './Registrar';
 
 const LOGO = 'https://www.tr-register.co.uk/images/logo_large.png';
@@ -26,9 +27,10 @@ function Screen({ path }: { path: string }) {
 
 export function App() {
   const [path, setPath] = useState(here);
+  const [visit, setVisit] = useState(0);
   const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => {
-    const on = () => { setPath(here()); window.scrollTo(0, 0); };
+    const on = () => { setPath(here()); setVisit((n) => n + 1); window.scrollTo(0, 0); };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
@@ -39,15 +41,12 @@ export function App() {
           <a class="brand" href="#/">
             {logoFailed ? 'TR Car Register' : <img src={LOGO} width={713} height={137} alt="TR Register Car Club" onError={() => setLogoFailed(true)} />}
           </a>
-          <nav>
-            <a href="#/">Find a car</a>
-            <a href="#/add">Add a car</a>
-            <a href="#/registrar">Registrars</a>
-          </nav>
+          <Menu page={path.split('?')[0].split('/')[1] ?? ''} />
         </div>
       </header>
       <div class="shade" />
-      <main class="wrap"><Screen path={path} /></main>
+      <main class="wrap">{/* A fresh key each time, so following a link to the same page starts it again. */}
+        <Screen key={visit} path={path} /></main>
       <footer class="foot">
         <div class="wrap">
           <p>Trial version, made by a member with guidance from Chris M. This is not an official service. Records are saved on this device only and are not shared with members or public.</p>
