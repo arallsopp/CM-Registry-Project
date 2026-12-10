@@ -28,6 +28,7 @@ describe('what a number should look like', () => {
   it('has something to say about every model', () => {
     for (const m of MODELS) {
       expect(expected(m, {}).patterns.length, m).toBeGreaterThan(0);
+      expect(about(m).places.length, m).toBeGreaterThan(0);
       expect(about(m).notThis.length, m).toBeGreaterThan(0);
     }
   });

@@ -201,14 +201,16 @@ function vinPattern(vs: Variant[]): Pattern {
 export function about(model: string): { places: string[]; notThis: string[] } {
   const wedge = /TR[78]/.test(model);
   const six = ['TR5', 'TR250', 'TR6'].includes(model);
-  // Reported by: Vintage Triumph Register (TR2 to TR4A), Moss and Rimmer (TR250, TR6), Triumph Wedge Owners (TR7, TR8).
-  // Sources differ, and none covers the TR3B or TR5 by name, so those borrow from the nearest model.
-  const places = wedge ? ['The rear edge of one of the doors', 'A front suspension tower']
-    : model === 'TR6' ? ['The left wheel arch, under the bonnet', 'The left door post, on US cars from about 1970 and others from about 1973 to 1975']
-    : six ? ['The left wheel arch, under the bonnet']
-    : model === 'TR4' ? ['The left side of the engine bay, in front of the bulkhead']
-    : model === 'TR4A' ? ['The bulkhead, on the spark plug side']
-    : ['The right-hand side of the bulkhead', 'The left-hand side of the bulkhead'];
+  // From Chris M, with online sources as the second place to try:
+  // Moss, Rimmer and the Vintage Triumph Register (left door post, TR6); Triumph Wedge Owners (rear edge of a door).
+  // Nobody has confirmed the TR3B, so it borrows from the TR3A.
+  const bulkhead = 'The right-hand side of the bulkhead, next to the master cylinder on right-hand drive cars';
+  const places = wedge ? ['The left front suspension turret. It’s a small plate', 'The rear edge of one of the doors']
+    : model === 'TR6' ? ['Before November 1972: the left front wheel arch, under the bonnet', 'From November 1972: the right-hand door post, or the left on US cars. It’s a larger plate']
+    : six ? ['The left front wheel arch, under the bonnet']
+    : model.startsWith('TR4') ? ['The flat part of the bulkhead on the left, by the washer bottle. It’s a small plate']
+    : model === 'TR2' || model === 'TR3' ? [`${bulkhead}. It’s a large square plate`]
+    : [`${bulkhead}. It’s a smaller plate than on the TR2 and TR3`];
   const engine: Record<string, string> = {
     TR2: 'TS12345E', TR3: 'TS12345E', TR3A: 'TS12345E', TR3B: 'TSF123E', TR4: 'CT12345E', TR4A: 'CT12345E',
     TR5: 'CP1234E', TR250: 'CC1234E', TR6: 'CP12345E or CC12345E',
