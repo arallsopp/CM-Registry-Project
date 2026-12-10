@@ -35,7 +35,7 @@ main { padding-block: .75rem 3.5rem; min-height: 60vh; }
 .foot { background: var(--blue); color: #fff; padding-block: 1.75rem calc(2rem + env(safe-area-inset-bottom)); font-size: .95rem; }
 .foot p { margin: 0; }
 
-input, textarea { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: .6rem .7rem; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: .6rem .7rem; }
 .stamp { font-family: var(--stamp); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .finder { margin-bottom: 1.75rem; }
 .finder label { font: inherit; }
@@ -115,3 +115,19 @@ figcaption { display: flex; gap: 1rem; align-items: baseline; font-size: .9rem; 
 }
 .note > :last-child { margin-bottom: 0; }
 .note ul { margin: 0; padding-left: 1.2rem; }
+
+.help { margin: .6rem 0 0; }
+select { min-height: 2.9rem; }
+.choices { margin-bottom: .75rem; }
+.plate dl.parts { grid-template-columns: 1fr; gap: .5rem; }
+.parts div { display: grid; grid-template-columns: 8rem 1fr; gap: 1rem; }
+.parts dt { font-size: 1rem; font-weight: 600; }
+.parts dd { font-weight: 300; }
+.plain { margin: 0; padding-left: 1.2rem; }
+.block h2 label { font: inherit; }
+.fit { margin-top: 1rem; }
+.note.fits { background: #e0f0e4; }
+.note.differs { background: #fbf1cf; }
+@media (max-width: 30rem) { .parts div { grid-template-columns: 5.5rem 1fr; } }
+.gist { margin: .9rem 0 .4rem; }
+.plate summary { cursor: pointer; padding: .3rem 0; text-decoration: underline; text-underline-offset: .15em; }

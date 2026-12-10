@@ -89,6 +89,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
     <form class="form" onSubmit={save} noValidate>
       <h1>{id ? 'Edit car' : 'Add a car'}</h1>
       {input('commission', 'Commission number or VIN', 'From the plate under the bonnet, or on the door post of later cars.', { autocapitalize: 'characters', class: 'stamp', required: true })}
+      {!id && !v.commission.trim() && <p><a href="#/number">What should my number look like?</a></p>}
       <div aria-live="polite">
         {reading.best && reading.corrected && <p class="note">Read as <b>{reading.best.canonical}</b>.</p>}
         {reading.alternatives.map((a) => (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Lookup } from './Lookup';
 import { CarPage } from './CarPage';
 import { CarForm } from './CarForm';
+import { Expect } from './Expect';
 import { Registrar } from './Registrar';
 
 const LOGO = 'https://www.tr-register.co.uk/images/logo_large.png';
@@ -14,6 +15,7 @@ function Screen({ path }: { path: string }) {
   if (page === 'car' && arg) return <CarPage key={arg} id={arg} />;
   if (page === 'edit' && arg) return <CarForm key={arg} id={arg} />;
   if (page === 'add') return <CarForm key={path} commission={params.get('n') ?? ''} registration={params.get('r') ?? ''} />;
+  if (page === 'number') return <Expect key={path} params={params} />;
   if (page === 'registrar') return <Registrar />;
   return <Lookup key={path} initial={params.get('q') ?? ''} />;
 }

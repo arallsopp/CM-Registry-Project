@@ -40,6 +40,7 @@ export function Lookup({ initial }: { initial: string }) {
         <input id="q" class="stamp" value={query} onInput={(e) => update(e.currentTarget.value)} placeholder="CP2727 O"
           autocomplete="off" autocapitalize="characters" spellcheck={false} enterkeyhint="search" aria-describedby="q-help" />
         <p id="q-help" class="hint">Commission number, VIN, numberplate, engine or chassis number. Mixing up O and 0, or L and 1, is fine.</p>
+        <p class="help"><a href="#/number">What should my number look like?</a></p>
       </div>
       {error && <p class="error" role="alert">{error}</p>}
 
