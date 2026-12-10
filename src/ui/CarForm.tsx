@@ -3,9 +3,11 @@ import { identifyOther, readCommission, tidyEngine } from '../domain/commission'
 import { readNearMiss } from '../domain/nearMiss';
 import { readPaint, readTrim } from '../domain/paint';
 import { readRegistration } from '../domain/registration';
+import { preparePhoto } from '../photo';
 import { findDuplicate } from '../store/register';
 import type { Car, CarDetails } from '../store/types';
 import { newId } from '../id';
+import { BlobImage } from './BlobImage';
 import { errorText, go, store } from './context';
 import { NearMissNote } from './NearMissNote';
 import { Plate } from './Plate';
@@ -20,6 +22,8 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
   const [error, setError] = useState('');
   const [duplicate, setDuplicate] = useState<Car | null>(null);
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState<{ id: string; blob: Blob }[]>([]);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -49,9 +53,20 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
     </div>
   );
 
+  const addPhotos = async (files: File[]) => {
+    setError('');
+    setAdding(true);
+    try {
+      for (const f of files) {
+        const photo = { id: newId(), blob: await preparePhoto(f) };
+        setPhotos((p) => [...p, photo]);
+      }
+    } catch (err) { setError(errorText(err)); } finally { setAdding(false); }
+  };
+
   const save = async (e: Event) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || adding) return;
     setError('');
     if (!v.commission.trim()) { setError('Enter the commission number or VIN. It’s how the register tells cars apart.'); document.getElementById('commission')?.focus(); return; }
     setSaving(true);
@@ -75,7 +90,8 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
-      await store.saveCar(car);
+      // Spaced a millisecond apart, so they stay in the order they were chosen.
+      await store.saveAll([car], photos.map((p, i) => ({ ...p, carId: car.id, addedAt: new Date(Date.parse(now) + i).toISOString() })));
       // Ask the browser not to clear the register when the device runs low on space.
       navigator.storage?.persist?.().catch(() => {});
       go(`/car/${car.id}`);
@@ -101,6 +117,28 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         {!reading.best && !other && !miss && v.commission.trim().length > 4 && <p class="note">We can’t decode that number. You can still save it for a registrar to check.</p>}
       </div>
 
+      {!id && (
+        <div class="field">
+          <p class="label" id="photos-label">Photos</p>
+          <section class="photos small" aria-labelledby="photos-label">
+            {photos.map((p, i) => (
+              <figure key={p.id}>
+                <BlobImage blob={p.blob} alt={`Photo ${i + 1}`} />
+                <figcaption><button type="button" class="link" onClick={() => setPhotos((x) => x.filter((y) => y.id !== p.id))} aria-label={`Remove photo ${i + 1}`}>Remove</button></figcaption>
+              </figure>
+            ))}
+            <label class={adding ? 'upload busy' : 'upload'}>
+              <input type="file" accept="image/*" multiple disabled={adding} aria-describedby="photos-hint" onChange={(e) => {
+                const el = e.currentTarget;
+                void addPhotos([...(el.files ?? [])]).finally(() => { el.value = ''; });
+              }} />
+              {adding ? 'Adding…' : photos.length ? 'Add more photos' : 'Add photos'}
+            </label>
+          </section>
+          <p class="hint" id="photos-hint">One of the plate is the most useful. They’re saved on this device only.</p>
+        </div>
+      )}
+
       <div class="pair">
         {input('registration', 'Numberplate', reg.issued ? `First registered ${reg.issued}, if it’s the original plate.` : undefined, { autocapitalize: 'characters' })}
         {input('engine', 'Engine number', undefined, { autocapitalize: 'characters' })}
@@ -124,7 +162,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         {duplicate && <p class="error">{duplicate.commission} is already on the register. <a href={`#/car/${duplicate.id}`}>Open its record</a></p>}
       </div>
       <div class="actions">
-        <button class="button" disabled={saving}>{id ? 'Save changes' : 'Add car'}</button>
+        <button class="button" disabled={saving || adding}>{id ? 'Save changes' : 'Add car'}</button>
         <a href={id ? `#/car/${id}` : '#/'}>Cancel</a>
       </div>
     </form>

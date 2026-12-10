@@ -162,3 +162,9 @@ select { min-height: 2.9rem; }
 .row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; margin-bottom: .3rem; }
 .row-head .stamp { font-size: 1.15rem; white-space: pre-wrap; }
 .accepted { background: #e0f0e4; border-radius: 8px; padding: .2rem .8rem; }
+.label { font-weight: 600; margin-bottom: .25rem; }
+.photos.small { margin-bottom: 0; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
+.photos.small figure:first-child { grid-column: auto; }
+.photos.small figure:first-child img { aspect-ratio: 4/3; }
+.photos.small .upload:only-child { grid-column: 1 / -1; }
+.field .upload { display: grid; margin: 0; }
