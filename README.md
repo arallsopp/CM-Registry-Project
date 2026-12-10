@@ -27,9 +27,13 @@ Pushing to `main` tests, builds and deploys to GitHub Pages.
 
 ## Storage
 
-Records and photos are in the browser's IndexedDB, so **each device has its own register**. A registrar can
-move records between devices with a register file. There is no sign-in, so claims and the registrar page are
-not protected. That needs a server.
+Records and photos are in the browser's IndexedDB, so **each device has its own register**. Register files move
+records between devices: a member can send one car to a registrar, who decides and sends a file back. There is no
+sign-in, so claims, decisions and the registrar pages are not protected: anyone could edit a file to say a claim
+was confirmed. That needs a server.
+
+When a file is loaded, the newer copy of each car supplies its details. Claims and registrars' decisions have their
+own dates and are merged separately, in `src/store/decisions.ts`.
 
 The screens only use the `RegisterStore` interface in `src/store/types.ts`. To go online, write another
 implementation and change the one line in `src/ui/context.ts`. Sign-in and access rules have to be enforced

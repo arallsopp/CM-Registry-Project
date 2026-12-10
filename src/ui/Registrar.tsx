@@ -1,32 +1,47 @@
 import { useEffect, useState } from 'preact/hooks';
 import { readCommission } from '../domain/commission';
-import { exportBackup, importBackup } from '../store/backup';
+import { download } from '../download';
+import { exportBackup } from '../store/backup';
+import { needsChecking, verdictOn } from '../store/decisions';
 import type { Car } from '../store/types';
 import { errorText, store } from './context';
+import { LoadFile } from './LoadFile';
+
+function Queue({ cars, about }: { cars: Car[]; about: (c: Car) => string }) {
+  return (
+    <ul class="queue">
+      {cars.map((c) => (
+        <li key={c.id}>
+          <div><b>{c.commission}</b><span class="sub">{about(c)}</span></div>
+          <a class="button quiet" href={`#/review/${c.id}`} aria-label={`Review ${c.commission}`}>Review</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const outcome = (c: Car) => [
+  c.claim?.status === 'confirmed' && 'Owner confirmed',
+  c.claim?.status === 'rejected' && 'Claim rejected',
+  verdictOn(c)?.result === 'genuine' && 'Number is genuine',
+  verdictOn(c)?.result === 'wrong' && 'Number needs correcting',
+].filter(Boolean).join(', ');
 
 export function Registrar() {
   const [cars, setCars] = useState<Car[]>([]);
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const load = () => store.cars().then(setCars);
   const attempt = async (work: () => Promise<unknown>) => {
-    setError(''); setMessage('');
-    try { await work(); await load(); } catch (e) { setError(errorText(e)); }
+    setError('');
+    try { await work(); } catch (e) { setError(errorText(e)); }
   };
-  useEffect(() => { void attempt(load); }, []);
+  const load = () => attempt(async () => setCars(await store.cars()));
+  useEffect(() => { void load(); }, []);
 
   const pending = cars.filter((c) => c.claim?.status === 'pending');
-  const unsure = cars.filter((c) => !readCommission(c.commission).best?.inRange);
-  const decide = (car: Car, ok: boolean) => attempt(() => store.saveCar({
-    ...car, claim: ok && car.claim ? { ...car.claim, status: 'confirmed' } : null, updatedAt: new Date().toISOString(),
-  }));
-  const download = () => attempt(async () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(await exportBackup(store));
-    a.download = `tr-register-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  });
+  const unsure = cars.filter((c) => needsChecking(c, !!readCommission(c.commission).best?.inRange));
+  const decided = cars.filter(outcome);
+  const rest = cars.filter((c) => !pending.includes(c) && !unsure.includes(c) && !decided.includes(c));
+  const save = () => attempt(async () => download(await exportBackup(store), `tr-register-${new Date().toISOString().slice(0, 10)}.json`));
 
   return (
     <>
@@ -42,48 +57,38 @@ export function Registrar() {
 
       <section class="block">
         <h2>Claims to check</h2>
-        {pending.length === 0 ? <p>No claims are waiting.</p> : (
-          <ul class="queue">
-            {pending.map((c) => (
-              <li key={c.id}>
-                <div><a href={`#/car/${c.id}`}><b>{c.commission}</b></a>
-                  <span class="sub">{[c.claim!.name, c.claim!.memberNo && `member ${c.claim!.memberNo}`, c.claim!.contact].filter(Boolean).join(', ')}</span></div>
-                <div class="actions">
-                  <button class="button" onClick={() => decide(c, true)} aria-label={`Confirm claim on ${c.commission}`}>Confirm</button>
-                  <button class="button quiet" onClick={() => decide(c, false)} aria-label={`Reject claim on ${c.commission}`}>Reject</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {pending.length === 0 ? <p>No claims are waiting.</p>
+          : <Queue cars={pending} about={(c) => [c.claim!.name, c.claim!.memberNo && `member ${c.claim!.memberNo}`].filter(Boolean).join(', ')} />}
       </section>
 
       <section class="block">
         <h2>Numbers to check</h2>
-        {unsure.length === 0 ? <p>Every number on the register decodes.</p> : (
-          <ul class="queue">
-            {unsure.map((c) => <li key={c.id}><div><a href={`#/car/${c.id}`}><b>{c.commission}</b></a><span class="sub">Typed as “{c.commissionTyped}”</span></div></li>)}
-          </ul>
-        )}
+        {unsure.length === 0 ? <p>No numbers need checking.</p>
+          : <Queue cars={unsure} about={(c) => `Typed as “${c.commissionTyped}”${verdictOn(c) ? '. Needs correcting' : ''}`} />}
       </section>
+
+      {decided.length > 0 && (
+        <section class="block">
+          <h2>Already decided</h2>
+          <p>Open one to change your mind, or to send the decision to the member.</p>
+          <Queue cars={decided} about={outcome} />
+        </section>
+      )}
+
+      {rest.length > 0 && (
+        <section class="block">
+          <h2>Other cars</h2>
+          <Queue cars={rest} about={(c) => c.registration} />
+        </section>
+      )}
 
       <section class="block">
         <h2>Move the register between devices</h2>
-        <p>Save everything to a file, then load it on another device. Loading adds to what’s there and keeps the newer version of each car. The file includes owners’ contact details, so share it with care.</p>
+        <p>Save everything to a file, then load it on another device. You can also load a car that a member has sent you. Loading adds to what’s there and keeps the newer version of each car, along with registrars’ decisions. Files include owners’ contact details, so share them with care.</p>
         <div class="actions">
-          <button class="button" onClick={download} disabled={cars.length === 0}>Save register file</button>
-          <label class="button quiet">Load register file
-            <input class="unseen" type="file" accept="application/json,.json" onChange={(e) => {
-              const el = e.currentTarget;
-              const f = el.files?.[0];
-              if (f) void attempt(async () => {
-                const r = await importBackup(store, await f.text());
-                setMessage(`Loaded. ${r.added} added, ${r.updated} updated, ${r.unchanged} already up to date, ${r.photos} new photos.`);
-              }).finally(() => { el.value = ''; });
-            }} />
-          </label>
+          <button class="button" onClick={save} disabled={cars.length === 0}>Save register file</button>
+          <LoadFile label="Load register file" onLoaded={load} />
         </div>
-        <p role="status">{message}</p>
       </section>
     </>
   );

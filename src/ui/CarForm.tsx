@@ -4,6 +4,7 @@ import { readNearMiss } from '../domain/nearMiss';
 import { readPaint, readTrim } from '../domain/paint';
 import { readRegistration } from '../domain/registration';
 import { preparePhoto } from '../photo';
+import { verdictOn } from '../store/decisions';
 import { findDuplicate } from '../store/register';
 import type { Car, CarDetails } from '../store/types';
 import { newId } from '../id';
@@ -37,6 +38,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
   }, [id]);
 
   const reading = readCommission(v.commission);
+  const checked = existing && verdictOn(existing);
   const other = identifyOther(v.commission);
   const miss = readNearMiss(v.commission);
   const paint = readPaint(v.paintCode);
@@ -71,11 +73,13 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
     if (!v.commission.trim()) { setError('Enter the commission number or VIN. It’s how the register tells cars apart.'); document.getElementById('commission')?.focus(); return; }
     setSaving(true);
     try {
-      const dup = findDuplicate(await store.cars(), v.commission, id);
+      const cars = await store.cars();
+      const dup = findDuplicate(cars, v.commission, id);
       if (dup) { setDuplicate(dup); return; }
       const now = new Date().toISOString();
       const trimmed = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()])) as Values;
       const changedNumber = trimmed.commission !== existing?.commission;
+      const latest = cars.find((c) => c.id === id) ?? existing;
       const car: Car = {
         ...trimmed,
         commission: reading.best?.canonical ?? trimmed.commission.toUpperCase(),
@@ -86,10 +90,13 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         paintCode: trimmed.paintCode.toUpperCase(),
         trimCode: trimmed.trimCode.toUpperCase(),
         id: existing?.id ?? newId(),
-        claim: existing?.claim ?? null,
+        claim: latest?.claim ?? null,
+        claimLog: latest ? latest.claimLog : [],
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
+      const verdict = latest && verdictOn(latest);
+      if (verdict?.commission === car.commission) car.verdict = verdict; // Changing the number clears it.
       // Spaced a millisecond apart, so they stay in the order they were chosen.
       await store.saveAll([car], photos.map((p, i) => ({ ...p, carId: car.id, addedAt: new Date(Date.parse(now) + i).toISOString() })));
       // Ask the browser not to clear the register when the device runs low on space.
@@ -113,6 +120,7 @@ export function CarForm({ id, commission = '', registration = '' }: { id?: strin
         ))}
         {miss && <NearMissNote miss={miss} onPick={(vin) => set('commission', vin)} />}
         {other && <p class="note">{other}</p>}
+        {checked && checked.commission !== (reading.best?.canonical ?? v.commission.trim().toUpperCase()) && <p class="note">A registrar has checked {checked.commission}. If you save a different number, it will need checking again.</p>}
         {reading.best && <Plate decoded={reading.best} />}
         {!reading.best && !other && !miss && v.commission.trim().length > 4 && <p class="note">We can’t decode that number. You can still save it for a registrar to check.</p>}
       </div>

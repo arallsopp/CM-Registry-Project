@@ -5,7 +5,7 @@ const LINKS: { label: string; href: string; pages: string[] }[] = [
   { label: 'Add a car', href: '#/add', pages: ['add'] },
   { label: 'Number guide', href: '#/number', pages: ['number'] },
   { label: 'Check a spreadsheet', href: '#/check', pages: ['check'] },
-  { label: 'Registrars', href: '#/registrar', pages: ['registrar'] },
+  { label: 'Registrars', href: '#/registrar', pages: ['registrar', 'review'] },
   { label: 'About', href: '#/about', pages: ['about'] },
 ];
 

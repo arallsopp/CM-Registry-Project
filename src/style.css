@@ -168,3 +168,13 @@ select { min-height: 2.9rem; }
 .photos.small figure:first-child img { aspect-ratio: 4/3; }
 .photos.small .upload:only-child { grid-column: 1 / -1; }
 .field .upload { display: grid; margin: 0; }
+.said { white-space: pre-line; border-left: 3px solid var(--edge); padding-left: .8rem; }
+.typed { white-space: pre-wrap; }
+.photos.whole img, .photos.whole figure:first-child img { object-fit: contain; max-height: 28rem; background: #e3e7ec; }
+.loaded:empty { display: none; }
+.loaded { margin: .75rem 0 0; }
+.actions .loaded { flex-basis: 100%; margin: 0; }
+.send > .plain { margin-bottom: .75rem; }
+.details + .details { border-top: 0; }
+.title + .note { margin-top: .5rem; }
+.note + .button, .note + .details { margin-top: .9rem; }

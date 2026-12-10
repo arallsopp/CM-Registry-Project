@@ -4,3 +4,4 @@ dist
 .DS_Store
 *.local
 tr-register-*.json
+tr-register-*.txt

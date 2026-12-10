@@ -10,6 +10,8 @@ export interface Decoded {
   model: string;
   facts: { label: string; value: string }[];
   notes: string[];
+  /** The notes that suggest the number is wrong. */
+  warnings: string[];
   inRange: boolean;
   cost: number;
 }
@@ -128,11 +130,13 @@ function decodeSeries(s: Series, serial: number, suffix: string, cost: number, u
     if (has('C')) fact('Emissions', 'Exhaust control fitted');
   }
   if (range?.note) notes.push(range.note);
-  if (!range) notes.push(`${s.prefix}${serial} is outside the known production ranges. Check the plate, or ask a registrar.`);
-  if (unknownSuffix) notes.push(`The suffix “${suffix}” isn’t one we recognise.`);
+  const warnings: string[] = [];
+  if (!range) warnings.push(`${s.prefix}${serial} is outside the known production ranges. Check the plate, or ask a registrar.`);
+  if (unknownSuffix) warnings.push(`The suffix “${suffix}” isn’t one we recognise.`);
+  notes.push(...warnings);
 
   const identity = `${s.prefix}${serial}`;
-  return { canonical: suffix ? `${identity} ${suffix}` : identity, identity, kind: s.kind, model, facts, notes, inRange: !!range, cost };
+  return { canonical: suffix ? `${identity} ${suffix}` : identity, identity, kind: s.kind, model, facts, notes, warnings, inRange: !!range, cost };
 }
 
 /* ---- VINs, 1979–81 ---- */
@@ -167,11 +171,12 @@ function readVin17(typed: string): Decoded | null {
 }
 
 interface VinParts { v8: boolean; market: string; body: string; steer: string; year: string; plant: string }
-function vin(c: string, cost: number, p: VinParts, notes: string[]): Decoded {
+function vin(c: string, cost: number, p: VinParts, warnings: string[]): Decoded {
   const serial = Number(c.slice(-6));
   const block = VIN_BLOCKS.find((b) => serial >= b.from && serial <= b.to);
-  if (!block) notes.push('The serial number is outside the known production ranges. Check the plate, or ask a registrar.');
-  else if (block.plant !== p.plant) notes.push('The factory letter and the serial number point to different factories. Check the plate.');
+  if (!block) warnings.push('The serial number is outside the known production ranges. Check the plate, or ask a registrar.');
+  else if (block.plant !== p.plant) warnings.push('The factory letter and the serial number point to different factories. Check the plate.');
+  const notes = [...warnings];
   if (p.market === 'J') notes.push('It is uncertain whether the Japan code was ever used.');
   const [steering, gearbox] = STEER[p.steer];
   const model = p.v8 ? 'TR8' : 'TR7';
@@ -181,7 +186,7 @@ function vin(c: string, cost: number, p: VinParts, notes: string[]): Decoded {
     ['Engine', p.v8 ? '3528 cc V8' : '1998 cc 4-cylinder'], ['Market', MARKET[p.market]],
     ['Steering', steering], ['Gearbox', gearbox],
   ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : []));
-  return { canonical: c, identity: c, kind: 'vin', model, facts, notes, inRange: !!block, cost };
+  return { canonical: c, identity: c, kind: 'vin', model, facts, notes, warnings, inRange: !!block, cost };
 }
 
 const WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];

@@ -17,7 +17,7 @@ function Row({ car }: { car: Car }) {
           <b>{[year, d?.model ?? 'Model unknown'].filter(Boolean).join(' ')}</b>
           <span class="sub">{[car.commission, car.registration, car.colour].filter(Boolean).join(', ')}</span>
         </span>
-        {car.claim && <span class="tag">{car.claim.status === 'confirmed' ? 'Owner confirmed' : 'Claim pending'}</span>}
+        {car.claim && car.claim.status !== 'rejected' && <span class="tag">{car.claim.status === 'confirmed' ? 'Owner confirmed' : 'Claim pending'}</span>}
       </a>
     </li>
   );

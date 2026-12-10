@@ -7,6 +7,7 @@ import { CarForm } from './CarForm';
 import { Expect } from './Expect';
 import { Menu } from './Menu';
 import { Registrar } from './Registrar';
+import { Review } from './Review';
 
 const LOGO = 'https://www.tr-register.co.uk/images/logo_large.png';
 
@@ -22,6 +23,7 @@ function Screen({ path }: { path: string }) {
   if (page === 'about') return <About />;
   if (page === 'check') return <ListCheck />;
   if (page === 'registrar') return <Registrar />;
+  if (page === 'review' && arg) return <Review key={arg} id={arg} />;
   return <Lookup key={path} initial={params.get('q') ?? ''} />;
 }
 
@@ -49,7 +51,7 @@ export function App() {
         <Screen key={visit} path={path} /></main>
       <footer class="foot">
         <div class="wrap">
-          <p>Trial version, made by a member with guidance from Chris M. This is not an official service. Records are saved on this device only and are not shared with members or public.</p>
+          <p>Trial version, made by a member with guidance from Chris M. This is not an official service. Records are saved on this device, and nobody else sees them unless you send or save a file.</p>
           <p><a href="#/about">About this app</a></p>
         </div>
       </footer>

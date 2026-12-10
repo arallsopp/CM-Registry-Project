@@ -1,5 +1,6 @@
+import { mergeClaims, mergeVerdicts } from './decisions';
 import { findDuplicate } from './register';
-import type { Car, Photo, RegisterStore } from './types';
+import type { Car, ClaimEvent, ClaimResult, Photo, RegisterStore, Verdict } from './types';
 
 interface BackupPhoto { id: string; carId: string; addedAt: string; data: string }
 interface Backup { format: 'tr-car-register'; version: 1; exportedAt: string; cars: Car[]; photos: BackupPhoto[] }
@@ -18,6 +19,17 @@ const fromDataUrl = (url: string): Blob => {
 
 export async function exportBackup(store: RegisterStore): Promise<Blob> {
   const [cars, photos] = await Promise.all([store.cars(), store.photos()]);
+  return pack(cars, photos);
+}
+
+/** A register file holding one car and nothing about any other. */
+export function exportCar(car: Car, photos: Photo[]): Promise<Blob> {
+  // Why an earlier claim was turned down is nobody else's business.
+  const claimLog = car.claimLog?.map(({ reason, ...e }) => (reason && e.claimAt === car.claim?.at ? { ...e, reason } : e));
+  return pack([claimLog ? { ...car, claimLog } : car], photos.filter((p) => p.carId === car.id));
+}
+
+async function pack(cars: Car[], photos: Photo[]): Promise<Blob> {
   const out: Backup = {
     format: 'tr-car-register', version: 1, exportedAt: new Date().toISOString(), cars,
     photos: await Promise.all(photos.map(async ({ blob, ...p }) => ({ ...p, data: await toDataUrl(blob) }))),
@@ -26,6 +38,23 @@ export async function exportBackup(store: RegisterStore): Promise<Blob> {
 }
 
 const TEXT = ['id', 'commission', 'commissionTyped', 'registration', 'engine', 'chassis', 'paintCode', 'trimCode', 'colour', 'notes', 'createdAt', 'updatedAt'] as const;
+
+const BAD_DECISION = 'This file has a registrar’s decision we can’t read.';
+const RESULTS: ClaimResult[] = ['confirmed', 'rejected', 'pending', 'released', 'withdrawn'];
+const VERDICTS: Verdict['result'][] = ['genuine', 'wrong', 'undone'];
+
+function checkEvent(x: unknown): ClaimEvent {
+  const o = (x ?? {}) as ClaimEvent;
+  if (typeof o.claimAt !== 'string' || typeof o.at !== 'string' || !RESULTS.includes(o.result)
+    || (o.reason != null && typeof o.reason !== 'string')) throw new Error(BAD_DECISION);
+  return { claimAt: o.claimAt, result: o.result, at: o.at, ...(o.reason ? { reason: o.reason } : {}) };
+}
+
+function checkVerdict(x: unknown): Verdict {
+  const o = x as Verdict;
+  if (![o.note, o.at, o.commission].every((s) => typeof s === 'string') || !VERDICTS.includes(o.result)) throw new Error(BAD_DECISION);
+  return { result: o.result, note: o.note, at: o.at, commission: o.commission };
+}
 
 function checkCar(x: unknown): Car {
   const o = (x ?? {}) as Record<string, unknown>;
@@ -38,15 +67,26 @@ function checkCar(x: unknown): Car {
     if (!['name', 'memberNo', 'contact', 'at'].every((k) => typeof c[k] === 'string')) throw new Error('This file has a claim we can’t read.');
     car.claim = {
       name: c.name as string, memberNo: c.memberNo as string, contact: c.contact as string, at: c.at as string,
-      status: c.status === 'confirmed' ? 'confirmed' : 'pending',
+      status: c.status === 'confirmed' || c.status === 'rejected' ? c.status : 'pending',
     };
   }
+  if (o.claimLog != null) {
+    if (!Array.isArray(o.claimLog)) throw new Error(BAD_DECISION);
+    car.claimLog = o.claimLog.map(checkEvent);
+  }
+  if (o.verdict != null) car.verdict = checkVerdict(o.verdict);
   return car;
 }
 
-export interface ImportResult { added: number; updated: number; unchanged: number; photos: number }
+export interface ImportResult { added: number; updated: number; unchanged: number; photos: number;
+  /** Claims left out because the same car has another claim. Only set when there are some. */
+  claimsLeftOut?: number }
 
-/** Merge a backup in. The whole file is checked first, so a bad file changes nothing. */
+/**
+ * Merge a backup in. The whole file is checked first, so a bad file changes nothing.
+ * The newer copy of a car supplies its details. Claims and registrars' decisions have their own dates,
+ * so an edit on one device can't undo a decision made on another.
+ */
 export async function importBackup(store: RegisterStore, text: string): Promise<ImportResult> {
   let data: Partial<Backup>;
   try { data = JSON.parse(text); } catch { throw new Error('This isn’t a register file.'); }
@@ -62,12 +102,17 @@ export async function importBackup(store: RegisterStore, text: string): Promise<
   for (const car of incoming) {
     const match = current.get(car.id) ?? findDuplicate([...current.values()], car.commission);
     localId.set(car.id, match?.id ?? car.id);
-    if (match && match.updatedAt >= car.updatedAt) { result.unchanged++; continue; }
-    const merged = match ? {
-      ...car, id: match.id, createdAt: match.createdAt, // Same record: a missing claim means it was rejected or withdrawn. Separate records: don't lose ours.
-      claim: match.id === car.id ? car.claim : car.claim ?? match.claim,
-    } : car;
-    if (match) result.updated++; else result.added++;
+    let merged = car;
+    if (match) {
+      const { leftOut, ...claims } = mergeClaims(match, car);
+      if (leftOut) result.claimsLeftOut = (result.claimsLeftOut ?? 0) + 1;
+      const newer = car.updatedAt > match.updatedAt;
+      const details = newer ? { ...car, id: match.id, createdAt: match.createdAt } : match;
+      merged = { ...details, ...claims, verdict: mergeVerdicts(details.commission, match, car) };
+      const decisions = (c: Car) => JSON.stringify([c.claim, c.claimLog, c.verdict]);
+      if (!newer && decisions(merged) === decisions(match)) { result.unchanged++; continue; }
+      result.updated++;
+    } else result.added++;
     current.set(merged.id, merged);
     changed.set(merged.id, merged);
   }
