@@ -80,8 +80,9 @@ export function Expect({ params }: { params: URLSearchParams }) {
 
           <section class="block">
             <h2>Where to find it</h2>
-            <p>{info.where}</p>
-            <p>Other numbers on the car are easy to mistake for it:</p>
+            <p>It varies, try these places, or ask a registrar.</p>
+            <ul class="plain">{info.places.map((x) => <li key={x}>{x}</li>)}</ul>
+            <p class="then">Other numbers on the car are easy to mistake for it:</p>
             <ul class="plain">{info.notThis.map((n) => <li key={n}>{n}</li>)}</ul>
           </section>
 

@@ -198,13 +198,17 @@ function vinPattern(vs: Variant[]): Pattern {
 
 /* ---- Other numbers people mistake for it, and where to look ---- */
 
-export function about(model: string): { where: string; notThis: string[] } {
+export function about(model: string): { places: string[]; notThis: string[] } {
   const wedge = /TR[78]/.test(model);
   const six = ['TR5', 'TR250', 'TR6'].includes(model);
-  const where = wedge ? 'Usually on the rear edge of one of the doors. On some cars it’s on a front suspension tower.'
-    : model === 'TR6' ? 'On the left wheel arch under the bonnet, or on the left door post of later cars.'
-    : six ? 'On the left wheel arch under the bonnet.'
-    : 'Under the bonnet, on a plate fixed to the bulkhead or close to it.';
+  // Reported by: Vintage Triumph Register (TR2 to TR4A), Moss and Rimmer (TR250, TR6), Triumph Wedge Owners (TR7, TR8).
+  // Sources differ, and none covers the TR3B or TR5 by name, so those borrow from the nearest model.
+  const places = wedge ? ['The rear edge of one of the doors', 'A front suspension tower']
+    : model === 'TR6' ? ['The left wheel arch, under the bonnet', 'The left door post, on US cars from about 1970 and others from about 1973 to 1975']
+    : six ? ['The left wheel arch, under the bonnet']
+    : model === 'TR4' ? ['The left side of the engine bay, in front of the bulkhead']
+    : model === 'TR4A' ? ['The bulkhead, on the spark plug side']
+    : ['The right-hand side of the bulkhead', 'The left-hand side of the bulkhead'];
   const engine: Record<string, string> = {
     TR2: 'TS12345E', TR3: 'TS12345E', TR3A: 'TS12345E', TR3B: 'TSF123E', TR4: 'CT12345E', TR4A: 'CT12345E',
     TR5: 'CP1234E', TR250: 'CC1234E', TR6: 'CP12345E or CC12345E',
@@ -212,11 +216,11 @@ export function about(model: string): { where: string; notThis: string[] } {
   const notThis: string[] = [];
   if (engine[model]) notThis.push(`An engine number usually ends in E, such as ${engine[model]}.`);
   if (['TR4', 'TR4A'].includes(model)) notThis.push('A body number has its letters last, such as 12345CT.');
-  if (six) notThis.push(`A body number has its letters last, such as 12345${model === 'TR5' ? 'CP' : 'CC'}.`);
+  if (model === 'TR250' || model === 'TR6') notThis.push('A body number has its letters last, such as 12345CC.');
   if (model === 'TR7') notThis.push('An engine number starts with CL, CG, CV or CK.');
   if (model === 'TR8') notThis.push('An engine number starts with a number between 10E and 15E.');
   if (wedge) notThis.push('The body number is on a small tag by a bonnet hinge, or on a suspension tower.');
-  return { where, notThis };
+  return { places, notThis };
 }
 
 /* ---- Does this number suit that car? ---- */

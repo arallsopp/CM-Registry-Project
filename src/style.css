@@ -131,3 +131,4 @@ select { min-height: 2.9rem; }
 @media (max-width: 30rem) { .parts div { grid-template-columns: 5.5rem 1fr; } }
 .gist { margin: .9rem 0 .4rem; }
 .plate summary { cursor: pointer; padding: .3rem 0; text-decoration: underline; text-underline-offset: .15em; }
+.then { margin-top: 1rem; }
