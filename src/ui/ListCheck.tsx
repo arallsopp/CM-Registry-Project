@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { decodeFile, parseCsv, writeCsv, type Table } from '../domain/csv';
 import { checkList, correctedRows, guessColumns, hasHeadings, ISSUES, SAMPLE, type Columns, type IssueKind, type RowCheck } from '../domain/listCheck';
+import { download } from '../download';
 import { errorText } from './context';
 
 interface Work {
@@ -58,6 +59,7 @@ export function ListCheck() {
           }} />
         </label>
         <button class="button quiet" onClick={() => { setError(''); open('Made-up cars', SAMPLE); }}>Try it with made-up cars</button>
+        <button class="link" onClick={() => download(new Blob([SAMPLE], { type: 'text/csv' }), 'made-up-cars.csv')}>Download the made-up cars</button>
       </div>
       {error && <p class="error then" role="alert">{error}</p>}
       {work && <Setup work={work} onChange={(w) => { setLimit(PAGE); setWork(w); }} />}
@@ -118,13 +120,9 @@ function Results({ work, checks, filter, limit, onFilter, onMore, onAccept }: Re
     if (value === null) next.delete(index); else next.set(index, value);
     onAccept(next);
   };
-  const download = () => {
+  const save = () => {
     const rows = correctedRows(work.table.rows, work.cols, work.headings, checks, work.accepted);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([writeCsv({ ...work.table, rows })], { type: 'text/csv' }));
-    a.download = `${work.name.replace(/\.\w+$/, '')} checked.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    download(new Blob([writeCsv({ ...work.table, rows })], { type: 'text/csv' }), `${work.name.replace(/\.\w+$/, '')} checked.csv`);
   };
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
 
@@ -144,7 +142,7 @@ function Results({ work, checks, filter, limit, onFilter, onMore, onAccept }: Re
             Accept all {easy.length} likely typos
           </button>
         )}
-        <button class="button" onClick={download}>Download checked copy</button>
+        <button class="button" onClick={save}>Download checked copy</button>
         <span class="sub" role="status">{work.accepted.size ? `${n(work.accepted.size, 'correction')} accepted` : ''}</span>
       </div>
       <ul class="rows">
