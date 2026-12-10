@@ -20,13 +20,14 @@ function record(car: Car, result: ClaimResult, reason?: string, at = now()): Car
 }
 
 export const claimCar = (car: Car, who: Pick<Claim, 'name' | 'memberNo' | 'contact'>): Car =>
-  ({ ...car, claim: { ...who, status: 'pending', at: now() }, claimLog: car.claimLog ?? [] });
+  ({ ...car, publish: undefined, road: undefined, claim: { ...who, status: 'pending', at: now() }, claimLog: car.claimLog ?? [] });
 export const withdrawClaim = (car: Car) => (car.claim?.status === 'pending' ? record(car, 'withdrawn') : car);
 export const confirmClaim = (car: Car) => (car.claim?.status === 'pending' ? record(car, 'confirmed') : car);
 export const rejectClaim = (car: Car, reason: string) => (car.claim?.status === 'pending' ? record(car, 'rejected', reason) : car);
 export const undoDecision = (car: Car) => (car.claim && car.claim.status !== 'pending' ? record(car, 'pending') : car);
-/** For a new owner. The old owner's details are removed. */
-export const releaseCar = (car: Car) => (car.claim?.status === 'confirmed' ? record(car, 'released') : car);
+/** For a new owner. The old owner's details and choices are removed. */
+export const releaseCar = (car: Car): Car =>
+  (car.claim?.status === 'confirmed' ? { ...record(car, 'released'), publish: undefined, road: undefined, addedBy: '' } : car);
 
 export const decidedAt = (car: Car) => (car.claim ? decisionOn(car.claimLog, car.claim.at)?.at : undefined);
 export const rejectionReason = (car: Car) =>

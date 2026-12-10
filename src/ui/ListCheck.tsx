@@ -63,7 +63,7 @@ export function ListCheck({ cars, onImported }: { cars: Car[]; onImported: () =>
           }} />
         </label>
         <button class="button quiet" onClick={() => { setError(''); open('Made-up cars', SAMPLE); }}>Try it with made-up cars</button>
-        <button class="link" onClick={() => download(new Blob([SAMPLE], { type: 'text/csv' }), 'made-up-cars.csv')}>Download the made-up cars</button>
+        <button class="link" onClick={() => download(new Blob([SAMPLE], { type: 'text/csv' }), 'sample-cars.csv')}>Download a sample spreadsheet</button>
       </div>
       {error && <p class="error then" role="alert">{error}</p>}
       {work && <Setup work={work} onChange={(w) => { setLimit(PAGE); setWork(w); }} />}

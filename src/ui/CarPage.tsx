@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { readCommission } from '../domain/commission';
 import { preparePhoto } from '../photo';
-import { claimCar, decidedAt, rejectionReason, verdictOn, withdrawClaim } from '../store/decisions';
+import { accessTo, isClaimant } from '../store/access';
+import { carStatus, claimCar, verdictOn, withdrawClaim } from '../store/decisions';
 import { carEmail } from '../store/email';
 import type { Car, Photo } from '../store/types';
-import { AboutYou, readAboutYou, type Owner } from './AboutYou';
 import { BlobImage } from './BlobImage';
 import { CarDetails } from './CarDetails';
 import { newId } from '../id';
 import { errorText, go, samePhotos, store } from './context';
-import { longDate } from './dates';
+import { OtherCar } from './OtherCar';
+import { Publish } from './Publish';
+import { RoadStatus } from './RoadStatus';
+import { useViewer } from './viewer';
 import { Plate } from './Plate';
 import { useRefresh } from './useRefresh';
 import { VerdictText } from './VerdictText';
 
 export function CarPage({ id }: { id: string }) {
+  const viewer = useViewer();
   const [car, setCar] = useState<Car | null | undefined>(undefined);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [claiming, setClaiming] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [removing, setRemoving] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -40,12 +43,23 @@ export function CarPage({ id }: { id: string }) {
     setError('');
     try { await work(); } catch (e) { setError(errorText(e)); }
   };
-  // Claims carry their own dates. Changing updatedAt too would let this copy's details replace newer ones elsewhere.
   const update = (change: (c: Car) => Car) => attempt(async () => {
     const next = change((await store.car(id)) ?? car);
     await store.saveCar(next);
     setCar(next);
   });
+
+  const access = accessTo(car, viewer);
+  const mine = isClaimant(car, viewer);
+  if (access !== 'full') {
+    return <OtherCar car={car} photos={photos} title={title} access={access} role={viewer.role} mine={mine} error={error}
+      onWithdraw={() => update(withdrawClaim)}
+      onClaim={() => update((c) => {
+        if (viewer.role !== 'member') return c;
+        if (c.claim && c.claim.status !== 'rejected') throw new Error('Someone else has just claimed this car.');
+        return claimCar(c, { name: viewer.name, memberNo: viewer.memberNo, contact: '' });
+      })} />;
+  }
 
   const addPhotos = async (files: File[]) => {
     setBusy(true);
@@ -93,43 +107,29 @@ export function CarPage({ id }: { id: string }) {
         </div>
       ) : <p class="note">Waiting for a registrar to accept this car.</p>}
 
-      <CarDetails car={car} />
+      <CarDetails car={{ ...car, road: undefined }} />
+
+      <RoadStatus car={car} onChange={(road) => update((c) => ({ ...c, road }))} />
 
       <section class="block" id="ownership">
         <h2>Ownership</h2>
-        {claiming ? (
-          <ClaimForm onCancel={() => setClaiming(false)} onSubmit={(who) => {
-            setClaiming(false);
-            void update((c) => claimCar(c, who));
-          }} />
-        ) : car.claim?.status === 'confirmed' ? (
-          <p>A registrar has confirmed the owner of this car.</p>
-        ) : car.claim?.status === 'pending' ? (
+        {mine ? (
           <>
-            <p>Someone has claimed this car. A registrar needs to confirm it.</p>
-            <button class="button quiet" onClick={() => update(withdrawClaim)}>Withdraw claim</button>
+            {car.claim!.status === 'confirmed' ? <p>A registrar has confirmed that this car is yours.</p>
+              : <p>A registrar needs to confirm that this car is yours. <button class="link" onClick={() => update(withdrawClaim)}>It isn’t mine</button></p>}
+            <Publish checked={!!car.publish} onChange={(publish) => update((c) => ({ ...c, publish }))} />
           </>
-        ) : (
-          <>
-            {car.claim ? (
-              <div class="note differs">
-                <p><b>A registrar rejected the claim on this car{longDate(decidedAt(car)) && ` on ${longDate(decidedAt(car))}`}.</b></p>
-                {rejectionReason(car) && <p class="said">{rejectionReason(car)}</p>}
-              </div>
-            ) : <p>Nobody has claimed this car.</p>}
-            <button class="button" onClick={() => setClaiming(true)}>{car.claim ? 'Claim it again' : 'This is my car'}</button>
-          </>
-        )}
+        ) : <p>{car.claim && car.claim.status !== 'rejected' ? `${car.claim.status === 'confirmed' ? 'A registrar has confirmed the owner' : 'A member has claimed this car'}. ${car.publish ? 'They’ve agreed' : 'They haven’t agreed'} to show it to other members.` : 'Nobody owns this car on the register.'}</p>}
       </section>
 
       <section class="block">
         <div class="actions">
           <a href={carEmail(car)}>Send this as an email</a>
-          <a href={`#/review/${id}`}>Review this car as a registrar</a>
+          {viewer.role === 'registrar' && <a href={`#/review/${id}`}>Review this car</a>}
         </div>
       </section>
 
-      <section class="block remove">
+      {(viewer.role === 'registrar' || carStatus(car) !== 'accepted') && <section class="block remove">
         {confirmingDelete ? (
           <div class="actions">
             <span>Remove this car and its photos? This can’t be undone.</span>
@@ -137,24 +137,7 @@ export function CarPage({ id }: { id: string }) {
             <button class="link" onClick={() => setConfirmingDelete(false)}>Keep it</button>
           </div>
         ) : <button class="link" onClick={() => setConfirmingDelete(true)}>Remove this car</button>}
-      </section>
+      </section>}
     </article>
-  );
-}
-
-function ClaimForm({ onSubmit, onCancel }: { onSubmit: (owner: Owner) => void; onCancel: () => void }) {
-  const [error, setError] = useState('');
-  return (
-    <form class="form" noValidate onSubmit={(e) => {
-      e.preventDefault();
-      const r = readAboutYou(e.currentTarget as HTMLFormElement);
-      if (r.problem !== undefined) setError(r.problem); else onSubmit(r.owner);
-    }}>
-      <h3>About you</h3>
-      <p>A registrar uses these details to check that the car is yours. They don’t appear on this page.</p>
-      <AboutYou />
-      {error && <p class="error" role="alert">{error}</p>}
-      <div class="actions"><button class="button">Claim this car</button><button type="button" class="link" onClick={onCancel}>Cancel</button></div>
-    </form>
   );
 }

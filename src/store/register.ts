@@ -5,8 +5,8 @@ import type { Car } from './types';
 /** What makes two records the same car. The option suffix is ignored. */
 export const identityOf = (commission: string) => readCommission(commission).best?.identity ?? compact(commission);
 
-/** Match any of the car's numbers, tolerating lookalike characters. */
-export function search(cars: Car[], query: string): Car[] {
+/** Match any of the car's numbers, tolerating lookalike characters. Parts of numbers count unless `whole` is set. */
+export function search(cars: Car[], query: string, whole = false): Car[] {
   const q = fold(query);
   if (q.length < 2) return [];
   const reading = readCommission(query);
@@ -15,7 +15,7 @@ export function search(cars: Car[], query: string): Car[] {
     if (ids.has(identityOf(c.commission))) return 3;
     const fields = [c.commission, c.registration, c.engine, c.chassis].map(fold).filter(Boolean);
     if (fields.includes(q)) return 3;
-    if (q.length >= 3 && fields.some((f) => f.includes(q))) return 1;
+    if (!whole && q.length >= 3 && fields.some((f) => f.includes(q))) return 1;
     return 0;
   };
   return cars.map((c) => [score(c), c] as const).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, c]) => c);

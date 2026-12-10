@@ -10,6 +10,7 @@ export function About() {
           <li><b>Easier self-registration.</b> It helps members find their plate and type its number correctly.</li>
           <li><b>Cleaner data.</b> It fixes common slips, such as a zero typed for the letter O, or an L for a 1.</li>
           <li><b>Sanity checks.</b> It decodes each number, and questions any that don’t suit the car or that Triumph never issued.</li>
+          <li><b>Privacy.</b> Non-members only learn whether a car is known. Members see other cars’ details only if the owner agrees.</li>
           <li><b>Registrars’ tools.</b> They can review cars, find any car or owner, and import a list they already keep. Those pages would be behind sign-in.</li>
         </ul>
       </section>

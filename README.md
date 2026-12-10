@@ -28,7 +28,9 @@ Pushing to `main` tests, builds and deploys to GitHub Pages.
 ## Storage
 
 The prototype behaves as if members and registrars share one database. That database is really the browser's IndexedDB,
-so nobody elsewhere sees it. There is no sign-in, so owners' details and the registrar pages are not protected.
+so nobody elsewhere sees it. There is no sign-in: people say whether they're a non-member, member or
+registrar, separately in each browser tab. `src/store/access.ts` decides what each can see, but only for show, so owners'
+details and the registrar pages are not protected.
 
 Every car waits for a registrar to accept or reject it, on the registrars' pages. Registrars can also import cars from a
 CSV file: those with no problems are accepted straight away, and the rest wait for review. Changing a car's number, or

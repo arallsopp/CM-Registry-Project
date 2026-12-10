@@ -183,5 +183,13 @@ h3 { font-size: 1.1rem; font-weight: 600; margin: 0 0 .5rem; }
 .import { margin: 1.25rem 0; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .import > :last-child { margin-bottom: 0; }
 .form > .block { margin-top: .75rem; }
-.form > .block .field { font-size: 1em; }
 h2 label { font: inherit; }
+.viewing { font-size: .9rem; color: var(--soft); margin-bottom: 1rem; max-width: none; }
+.roles { list-style: none; margin: 0; padding: 0; }
+.roles > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.roles h3 { margin: 0; }
+.roles p { margin: 0; }
+.roles .form { flex: 1 0 100%; }
+.join { margin-top: 2rem; padding: 1.1rem; }
+.tick.flush { margin-top: 0; }
+.roles > li > div { flex: 1 1 18rem; }

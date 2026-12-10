@@ -2,15 +2,20 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { identifyOther, readCommission } from '../domain/commission';
 import { readNearMiss } from '../domain/nearMiss';
 import { readRegistration } from '../domain/registration';
-import { search } from '../store/register';
+import { findCars, visibleCars } from '../store/access';
+import { carStatus } from '../store/decisions';
 import type { Car } from '../store/types';
 import { errorText, store } from './context';
 import { CarList } from './CarList';
 import { NearMissNote } from './NearMissNote';
 import { useRefresh } from './useRefresh';
+import { useViewer } from './viewer';
+import { JoinNote } from './WhyRegister';
 import { Plate } from './Plate';
 
 export function Lookup({ initial }: { initial: string }) {
+  const viewer = useViewer();
+  const visitor = viewer.role === 'visitor';
   const [query, setQuery] = useState(initial);
   const [cars, setCars] = useState<Car[] | null>(null);
   const [error, setError] = useState('');
@@ -28,12 +33,14 @@ export function Lookup({ initial }: { initial: string }) {
   const { reading, other, reg, miss } = useMemo(() => ({
     reading: readCommission(query), other: identifyOther(query), reg: readRegistration(query), miss: readNearMiss(query),
   }), [query]);
-  const matches = useMemo(() => (cars ? search(cars, query) : []), [cars, query]);
+  const matches = useMemo(() => (cars ? findCars(cars, query, viewer) : []), [cars, query, viewer]);
 
   // "TRB 123C" can look like a faulty commission number. If it's a good numberplate, trust that.
   const best = reading.best && !reading.best.inRange && reg.isUk ? null : reading.best;
   const asked = query.trim().length > 2;
   const isReg = !best && !other && reg.isUk;
+  const total = cars?.filter((c) => viewer.role === 'registrar' || carStatus(c) === 'accepted').length ?? 0;
+  const listed = visibleCars(cars ?? [], viewer).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const enc = encodeURIComponent;
 
   return (
@@ -68,7 +75,7 @@ export function Lookup({ initial }: { initial: string }) {
           <section class="block">
             <h2>On the register</h2>
             {matches.length > 0 ? <CarList cars={matches} /> : <p>No car with that number yet.</p>}
-            {matches.length === 0 && (best || isReg || other === null) && (
+            {!visitor && matches.length === 0 && (best || isReg || other === null) && (
               <a class="button" href={best ? `#/add?n=${enc(best.canonical)}` : isReg ? `#/add?r=${enc(query.trim().toUpperCase())}` : miss ? `#/add?n=${enc(query.trim().toUpperCase())}` : '#/add'}>
                 {best ? `Add ${best.canonical}` : 'Add this car'}
               </a>
@@ -77,12 +84,15 @@ export function Lookup({ initial }: { initial: string }) {
         )}
         {!asked && cars && (
           <section class="block">
-            <h2>{cars.length ? `${cars.length} ${cars.length === 1 ? 'car' : 'cars'} on the register` : 'The register is empty'}</h2>
-            {cars.length
-              ? <CarList cars={[...cars].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))} />
-              : <p>Type a number above to decode it, or <a href="#/add">add the first car</a>.</p>}
+            <h2>{total ? `${total} ${total === 1 ? 'car' : 'cars'} on the register` : 'No cars on the register yet'}</h2>
+            {visitor ? <p>Type a number above to decode it, and see whether the car is known.</p>
+              : <>
+                {viewer.role === 'member' && <p>These are your cars, and those other members have chosen to show. Search for a number to see whether any other car is known.</p>}
+                {listed.length > 0 && <CarList cars={listed} />}
+              </>}
           </section>
         )}
+        {visitor && <JoinNote />}
       </div>
     </>
   );

@@ -5,6 +5,7 @@ import type { Car } from './types';
 
 const STATUS = { waiting: 'Waiting for a registrar', accepted: 'Accepted by a registrar', rejected: 'Rejected by a registrar' };
 const CLAIM = { pending: 'waiting for a registrar to confirm', confirmed: 'confirmed', rejected: 'claim rejected' };
+const ROAD = { taxed: 'Taxed', sorn: 'SORN' };
 /** Some email apps ignore links much longer than 2,000 characters. */
 const MAX_LINK = 1900;
 
@@ -25,7 +26,7 @@ export function carEmail(car: Car, withOwner = false): string {
       line('Status', STATUS[carStatus(car)]), line('Registrar’s note', verdict?.note), line('Owner', owner),
       line('Numberplate', car.registration), line('Engine number', car.engine), line('Chassis number', car.chassis),
       line('Colour now', car.colour), line('Original colour', code(car.paintCode, readPaint(car.paintCode)?.name)),
-      line('Original trim', code(car.trimCode, readTrim(car.trimCode) ?? undefined)), line('Notes', car.notes),
+      line('Original trim', code(car.trimCode, readTrim(car.trimCode) ?? undefined)), line('SORN status', car.road && ROAD[car.road.status]), line('Notes', car.notes),
     ].filter(Boolean),
   ].join('\r\n');
 

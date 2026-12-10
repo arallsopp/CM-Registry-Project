@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Viewer } from '../store/access';
+import { useViewer } from './viewer';
 
-const LINKS: { label: string; href: string; pages: string[] }[] = [
-  { label: 'Find a car', href: '#/', pages: ['', 'car'] },
-  { label: 'Add a car', href: '#/add', pages: ['add'] },
-  { label: 'Number guide', href: '#/number', pages: ['number'] },
-  { label: 'For registrars', href: '#/registrar', pages: ['registrar', 'review', 'check'] },
-  { label: 'About', href: '#/about', pages: ['about'] },
-];
+interface Link { label: string; href: string; pages: string[] }
+const FIND: Link = { label: 'Find a car', href: '#/', pages: ['', 'car'] };
+const ADD: Link = { label: 'Add a car', href: '#/add', pages: ['add'] };
+const GUIDE: Link = { label: 'Number guide', href: '#/number', pages: ['number'] };
+const ABOUT: Link = { label: 'About', href: '#/about', pages: ['about'] };
+const WHY: Link = { label: 'Why register?', href: '#/why', pages: ['why'] };
+const START: Link = { label: 'Start', href: '#/welcome', pages: ['', 'welcome'] };
+const LINKS: Record<Viewer['role'], Link[]> = {
+  visitor: [FIND, GUIDE, WHY, ABOUT],
+  member: [{ label: 'My cars', href: '#/mine', pages: ['mine', 'edit'] }, FIND, ADD, GUIDE, ABOUT],
+  registrar: [{ label: 'For registrars', href: '#/registrar', pages: ['registrar', 'review'] }, FIND, ADD, GUIDE, ABOUT],
+};
 
 /** A row of links on wide screens, and a button that opens a list on narrow ones. */
-export function Menu({ page }: { page: string }) {
+export function Menu({ page, chosen }: { page: string; chosen: boolean }) {
+  const { role } = useViewer();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -31,7 +39,7 @@ export function Menu({ page }: { page: string }) {
         Menu
       </button>
       <nav id="menu" class={open ? 'open' : ''} aria-label="Main">
-        {LINKS.map((l) => (
+        {(chosen ? LINKS[role] : [START, GUIDE, WHY, ABOUT]).map((l) => (
           <a key={l.href} href={l.href} aria-current={l.pages.includes(page) ? 'page' : undefined} onClick={() => setOpen(false)}>{l.label}</a>
         ))}
       </nav>

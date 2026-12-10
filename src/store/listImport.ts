@@ -36,7 +36,7 @@ export function planImport(name: string, rows: string[][], extras: Extras, check
       registration: cell('registration').toUpperCase(), engine: cell('engine').toUpperCase(), chassis: '',
       paintCode: '', trimCode: '', colour: cell('colour'),
       notes: [`Imported from ${name}, row ${check.index + 1}.`, check.recorded && `Recorded as ${check.recorded}.`, ...issues.map((i) => i.message)].filter(Boolean).join(' '),
-      claim: null, claimLog: [], createdAt: now, updatedAt: now,
+      claim: null, claimLog: [], addedBy: '', createdAt: now, updatedAt: now,
     };
     const owner = cell('owner');
     const memberNo = cell('memberNo');

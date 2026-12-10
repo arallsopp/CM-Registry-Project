@@ -19,9 +19,17 @@ export interface Car {
   claimLog?: ClaimEvent[];
   /** Whether a registrar accepts the car. Read it with `verdictOn`, which checks that it still applies. */
   verdict?: Verdict;
+  /** The owner agrees to show it to other members. */
+  publish?: boolean;
+  /** Whether it's taxed or SORN, according to its owner. */
+  road?: Road;
+  /** Membership number of whoever added it, or empty for a registrar. Missing on older records. */
+  addedBy?: string;
   createdAt: string;
   updatedAt: string;
 }
+export interface Road { status: 'taxed' | 'sorn'; at: string }
+
 /** `pending` is a decision undone. Only a withdrawal comes from the claimant: the rest are a registrar's. */
 export type ClaimResult = 'confirmed' | 'rejected' | 'pending' | 'released' | 'withdrawn';
 /** `claimAt` is the `at` of the claim it's about. */
@@ -32,7 +40,7 @@ export interface Verdict { result: 'genuine' | 'wrong' | 'undone'; note: string;
 
 export interface Photo { id: string; carId: string; blob: Blob; addedAt: string }
 
-export type CarDetails = Omit<Car, 'id' | 'claim' | 'claimLog' | 'verdict' | 'createdAt' | 'updatedAt'>;
+export type CarDetails = Omit<Car, 'id' | 'claim' | 'claimLog' | 'verdict' | 'publish' | 'road' | 'addedBy' | 'createdAt' | 'updatedAt'>;
 
 /**
  * Everything the app needs from storage. The app only talks to this interface,

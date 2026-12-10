@@ -1,4 +1,5 @@
 import { readPaint, readTrim } from '../domain/paint';
+import { ROAD } from './RoadStatus';
 import type { Car } from '../store/types';
 
 export function CarDetails({ car }: { car: Car }) {
@@ -11,6 +12,7 @@ export function CarDetails({ car }: { car: Car }) {
     ['Colour now', car.colour],
     ['Original colour', car.paintCode && <>{paint && <i class="swatch" style={{ background: paint.swatch }} />}{paint ? `${paint.name} (${car.paintCode})` : `Code ${car.paintCode}`}</>],
     ['Original trim', car.trimCode && (trim ? `${trim} (${car.trimCode})` : `Code ${car.trimCode}`)],
+    ['SORN status', car.road && ROAD[car.road.status]],
     ['Notes', car.notes],
   ];
   const known = details.filter(([, x]) => x);
